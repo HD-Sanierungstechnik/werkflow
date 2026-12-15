@@ -1,0 +1,25 @@
+{
+  "name": "werkflow",
+  "version": "0.1.0",
+  "private": true,
+  "description": "WERKFLOW – der digitale Mitarbeiter für Handwerksbetriebe. Modul 1: WERKFLOW REVENUE.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:db": "vitest run tests/db",
+    "db:migrate": "tsx src/db/migrate.ts"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}
