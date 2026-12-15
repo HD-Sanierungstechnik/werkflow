@@ -15,6 +15,8 @@ import { isInSendWindow, nextSendTime } from '../domain/calendar.js';
 import type { MailProvider } from '../integrations/mail.js';
 import { audit, loadPlan, loadSettings, upsertAttention } from './records.js';
 import { decideForQuote } from './revenueEngine.js';
+import { maySendNow } from '../domain/autonomy.js';
+import { getAutonomy } from './autonomy.js';
 
 export const MAX_ATTEMPTS = 3;
 export const STUCK_AFTER_MS = 10 * 60 * 1000;
@@ -24,6 +26,7 @@ export interface DispatchReport {
   cancelled: number;
   rescheduled: number;
   failed: number;
+  blockedByAutonomy: boolean;
 }
 
 export async function dispatchDueFollowUps(
@@ -33,7 +36,10 @@ export async function dispatchDueFollowUps(
   fromAddress: string,
   now = new Date(),
 ): Promise<DispatchReport> {
-  const report: DispatchReport = { sent: 0, cancelled: 0, rescheduled: 0, failed: 0 };
+  const report: DispatchReport = { sent: 0, cancelled: 0, rescheduled: 0, failed: 0, blockedByAutonomy: false };
+  // Pause-Schalter und Autonomiestufe gelten auch für bereits freigegebene Mails.
+  const allowed = await withTenant(pool, tenantId, async (db) => maySendNow(await getAutonomy(db)));
+  if (!allowed) return { ...report, blockedByAutonomy: true };
   const due = await withTenant(pool, tenantId, async (db) =>
     (await db.query(`SELECT id FROM follow_ups WHERE status = 'approved' AND scheduled_for <= $1 ORDER BY scheduled_for`, [now])).rows.map(
       (r) => r.id as string,
@@ -65,7 +71,7 @@ export async function dispatchDueFollowUps(
       const d = evaluation.decision;
       const stillValid = d.action === 'create_follow_up' || (d.action === 'wait' && d.reasons.includes('NOT_DUE_YET'));
       if (!stillValid) {
-        await db.query(`UPDATE follow_ups SET status = 'cancelled', cancel_reason = $2 WHERE id = $1`, [id, `context_changed:${d.reasons.join(',')}`]);
+        await db.query(`UPDATE follow_ups SET status = 'cancelled', cancel_reason = $2, cancelled_at = $3 WHERE id = $1`, [id, `context_changed:${d.reasons.join(',')}`, now]);
         await audit(db, tenantId, {
           actorType: 'agent', actorId: 'revenue', action: 'followup.cancelled_before_send', entityType: 'follow_up', entityId: id,
           reasonCodes: d.reasons, explanation: `Versand gestoppt: ${d.explanation}`,

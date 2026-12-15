@@ -13,6 +13,8 @@ import { feedbackFromEdit, type FeedbackTag } from '../domain/memory/learning.js
 import { nextSendTime } from '../domain/calendar.js';
 import { audit, loadPlan, loadSettings, loadUserRole, toCustomer, toFollowUp, toMessage, toQuote, upsertAttention } from './records.js';
 import { recordFeedback, retrieveForFollowUp, type RevenueTaskContext } from './memory.js';
+import { atLeast, followUpPermission, AUTONOMY_LABELS } from '../domain/autonomy.js';
+import { getAutonomy } from './autonomy.js';
 import type { Customer, Message, Plan, Quote, RevenueSettings } from '../domain/types.js';
 
 export interface CycleReport {
@@ -31,6 +33,8 @@ export function outboundMessageIdFor(quoteId: string, step: number, domain = 'we
 export async function runRevenueCycle(db: Db, tenantId: string, now = new Date()): Promise<CycleReport> {
   const settings = await loadSettings(db, tenantId);
   const plan = await loadPlan(db);
+  const autonomy = await getAutonomy(db);
+  const permission = followUpPermission(autonomy);
   const report: CycleReport = { evaluated: 0, draftsCreated: 0, autoApproved: 0, escalations: 0, waiting: 0, stopped: 0 };
 
   const quotes = await db.query(
@@ -53,6 +57,20 @@ export async function runRevenueCycle(db: Db, tenantId: string, now = new Date()
     switch (decision.action) {
       case 'create_follow_up': {
         const step = decision.step as number;
+        if (permission === 'none') {
+          report.waiting++; // Stufe "beobachten/analysieren": nur im Radar sichtbar
+          if (changed) await auditDecision(db, tenantId, quote.id, decision);
+          break;
+        }
+        if (permission === 'suggest') {
+          const created = await upsertAttention(db, tenantId, {
+            quoteId: quote.id, customerId: quote.customerId, kind: 'FOLLOW_UP_SUGGESTED', priority: 'normal',
+            explanation: `${decision.explanation} Empfehlung: beim Kunden nachfragen.`, dedupeKey: `suggest:${quote.id}:${step}`,
+          });
+          if (created) report.escalations++;
+          if (changed) await auditDecision(db, tenantId, quote.id, decision);
+          break;
+        }
         const composed = composeFollowUp({
           step,
           totalSteps: settings.followUpDelaysDays.length,
@@ -65,15 +83,15 @@ export async function runRevenueCycle(db: Db, tenantId: string, now = new Date()
             ...(memory.addressForm ? { addressForm: memory.addressForm } : {}),
           },
         });
-        const auto = mayAutoSend(plan, settings, step);
+        const auto = permission === 'auto_send' && mayAutoSend(plan, { autoSendEnabled: true, autoSendSteps: settings.autoSendSteps }, step);
         const ins = await db.query(
           `INSERT INTO follow_ups (tenant_id, quote_id, step, status, subject, body_text, original_body_text, scheduled_for,
-             outbound_message_id, auto_approved, approved_at, decision)
-           VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,$11)
+             outbound_message_id, auto_approved, approved_at, decision, created_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,$11,$12)
            ON CONFLICT DO NOTHING RETURNING id`,
           [tenantId, quote.id, step, auto ? 'approved' : 'draft', composed.subject, composed.bodyText, decision.scheduledFor,
             outboundMessageIdFor(quote.id, step), auto, auto ? now : null,
-            JSON.stringify({ ...decision, appliedPreferences: composed.appliedPreferences, memoryIds: memory.usedMemoryIds })],
+            JSON.stringify({ ...decision, appliedPreferences: composed.appliedPreferences, memoryIds: memory.usedMemoryIds }), now],
         );
         if (ins.rows[0]) {
           report.draftsCreated++;
@@ -196,6 +214,10 @@ export async function approveFollowUp(
 ): Promise<void> {
   const user = await loadUserRole(db, userId);
   assertCan(user.role, 'followup.approve');
+  const autonomy = await getAutonomy(db);
+  if (!atLeast(autonomy.followUpLevel, 'execute_after_approval')) {
+    throw new Error(`In der Stufe „${AUTONOMY_LABELS[autonomy.followUpLevel]}“ versendet WERKFLOW keine Mails. Text kopieren oder Stufe ändern.`);
+  }
   const { rows } = await db.query(`SELECT * FROM follow_ups WHERE id = $1 FOR UPDATE`, [followUpId]);
   const f = rows[0];
   if (!f) throw new Error('Nachfass-Mail nicht gefunden.');
@@ -230,9 +252,9 @@ export async function cancelFollowUp(
   const user = await loadUserRole(db, userId);
   assertCan(user.role, 'followup.cancel');
   const { rows } = await db.query(
-    `UPDATE follow_ups SET status = 'cancelled', cancel_reason = 'owner_rejected'
+    `UPDATE follow_ups SET status = 'cancelled', cancel_reason = 'owner_rejected', cancelled_at = $2
       WHERE id = $1 AND status IN ('draft', 'approved') RETURNING quote_id`,
-    [followUpId],
+    [followUpId, now],
   );
   if (!rows[0]) throw new Error('Nachfass-Mail kann nicht mehr verworfen werden (bereits im Versand oder abgeschlossen).');
   if (reasons.length) await recordFeedback(db, tenantId, userId, reasons, rows[0].quote_id, now);
@@ -258,8 +280,8 @@ export async function setQuoteStatus(
   if (!rowCount) throw new Error('Angebot nicht gefunden.');
   if (status !== 'open') {
     await db.query(
-      `UPDATE follow_ups SET status = 'cancelled', cancel_reason = 'quote_closed' WHERE quote_id = $1 AND status IN ('draft', 'approved')`,
-      [quoteId],
+      `UPDATE follow_ups SET status = 'cancelled', cancel_reason = 'quote_closed', cancelled_at = $2 WHERE quote_id = $1 AND status IN ('draft', 'approved')`,
+      [quoteId, now],
     );
   }
   await audit(db, tenantId, { actorType: 'user', actorId: userId, action: `quote.status_${status}`, entityType: 'quote', entityId: quoteId });

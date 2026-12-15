@@ -128,7 +128,7 @@ async function handleOutbound(db: Db, tenantId: string, messageId: string, custo
     if (q.rows.length === 1) {
       const quoteId = q.rows[0].id;
       await db.query(`UPDATE quotes SET suggested_status = 'accepted' WHERE id = $1`, [quoteId]);
-      await cancelActiveFollowUps(db, quoteId, 'order_confirmation_sent');
+      await cancelActiveFollowUps(db, quoteId, 'order_confirmation_sent', input.sentAt);
       await upsertAttention(db, tenantId, {
         quoteId, customerId, kind: 'SUGGEST_ACCEPTED', priority: 'normal',
         explanation: 'Auftragsbestätigung verschickt. Angebot als gewonnen markieren?', dedupeKey: `suggest-accepted:${quoteId}`,
@@ -176,11 +176,11 @@ function cleanTitle(subject: string): string {
   );
 }
 
-async function cancelActiveFollowUps(db: Db, quoteId: string, reason: string): Promise<number> {
+async function cancelActiveFollowUps(db: Db, quoteId: string, reason: string, at: Date): Promise<number> {
   // 'sending' wird bewusst nicht angefasst: Diese Mail ist bereits beim Versand.
   const { rowCount } = await db.query(
-    `UPDATE follow_ups SET status = 'cancelled', cancel_reason = $2 WHERE quote_id = $1 AND status IN ('draft', 'approved')`,
-    [quoteId, reason],
+    `UPDATE follow_ups SET status = 'cancelled', cancel_reason = $2, cancelled_at = $3 WHERE quote_id = $1 AND status IN ('draft', 'approved')`,
+    [quoteId, reason, at],
   );
   return rowCount ?? 0;
 }
@@ -215,9 +215,9 @@ async function handleInbound(
   if (consequence.markCustomerDoNotContact && customerId) {
     await db.query(`UPDATE customers SET do_not_contact = true, opted_out_at = now() WHERE id = $1`, [customerId]);
     await db.query(
-      `UPDATE follow_ups SET status = 'cancelled', cancel_reason = 'customer_opted_out'
+      `UPDATE follow_ups SET status = 'cancelled', cancel_reason = 'customer_opted_out', cancelled_at = $2
         WHERE status IN ('draft', 'approved') AND quote_id IN (SELECT id FROM quotes WHERE customer_id = $1)`,
-      [customerId],
+      [customerId, input.sentAt],
     );
   }
 
@@ -229,7 +229,7 @@ async function handleInbound(
         dedupeKey: `ambiguous:${messageId}`,
       });
       // Sicherheit vor Bequemlichkeit: alle betroffenen Angebote pausieren.
-      for (const q of match.candidates) if (consequence.cancelPendingFollowUps) await cancelActiveFollowUps(db, q, 'customer_replied');
+      for (const q of match.candidates) if (consequence.cancelPendingFollowUps) await cancelActiveFollowUps(db, q, 'customer_replied', input.sentAt);
     }
     await audit(db, tenantId, {
       actorType: 'agent', actorId: 'revenue', action: 'reply.unmatched', entityType: 'message', entityId: messageId,
@@ -240,7 +240,7 @@ async function handleInbound(
 
   const quoteId = match.quoteId;
   let cancelled = 0;
-  if (consequence.cancelPendingFollowUps) cancelled = await cancelActiveFollowUps(db, quoteId, analysis.nature === 'bounce' ? 'bounce' : 'customer_replied');
+  if (consequence.cancelPendingFollowUps) cancelled = await cancelActiveFollowUps(db, quoteId, analysis.nature === 'bounce' ? 'bounce' : 'customer_replied', input.sentAt);
   if (consequence.suggestedQuoteStatus) {
     await db.query('UPDATE quotes SET suggested_status = $2 WHERE id = $1', [quoteId, consequence.suggestedQuoteStatus]);
   }

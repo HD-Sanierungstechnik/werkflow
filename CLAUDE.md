@@ -29,6 +29,8 @@ Weitere Agenten erst, wenn Revenue bei echten Betrieben nachweislich funktionier
 11. **Gedächtnis:** Eine einzelne Korrektur ist keine Regel. Abgeleitetes Wissen ist ein Vorschlag, bis der Inhaber bestätigt. Korrelation wird nie als Ursache dargestellt.
 12. **Datenminimierung:** Personenbezogene Erinnerungen haben ein Ablaufdatum (`retention_until`). Löschen entfernt Inhalte wirklich.
 13. **Geheimnisse** nur über Umgebungsvariablen, OAuth-Tokens AES-256-GCM-verschlüsselt (`src/security/secrets.ts`). Keine Passwörter im Klartext.
+14. **Autonomie:** Neue Betriebe starten in „Nur beobachten“. Keine Automatik wird still aktiviert; Pause wirkt im Versand selbst.
+15. **Fremdsysteme:** Standardmäßig nur lesen. Nie ungefragt Daten in externen Systemen ändern. Unsichere Kundenabgleiche nie automatisch zusammenführen.
 
 ## Technik
 

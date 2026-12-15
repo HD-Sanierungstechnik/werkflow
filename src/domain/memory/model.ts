@@ -8,7 +8,7 @@
  * würden genau die Widersprüche erzeugen, die das System vermeiden soll.
  */
 
-export type MemoryLayer = 'business' | 'customer' | 'operational' | 'preference' | 'learning';
+export type MemoryLayer = 'business' | 'customer' | 'operational' | 'preference' | 'learning' | 'decision';
 
 export type SubjectType = 'tenant' | 'customer' | 'quote';
 
@@ -122,6 +122,11 @@ export const KEY_POLICIES: Record<string, KeyPolicy> = {
   'contact.reachability': { layer: 'customer', personalData: true, retentionDays: 3 * YEAR, multiValued: false, requiresConfirmationWhenInferred: false, description: 'Erreichbarkeit' },
   'customer.agreement': { layer: 'customer', personalData: true, retentionDays: 3 * YEAR, multiValued: true, requiresConfirmationWhenInferred: true, description: 'Vereinbarung' },
   'customer.note': { layer: 'customer', personalData: true, retentionDays: 3 * YEAR, multiValued: true, requiresConfirmationWhenInferred: true, description: 'Besonderheit' },
+  'customer.maintenance_due': { layer: 'customer', personalData: true, retentionDays: 3 * YEAR, multiValued: false, requiresConfirmationWhenInferred: true, description: 'Nächste Wartung fällig (Datum)' },
+  'customer.need': { layer: 'customer', personalData: true, retentionDays: 2 * YEAR, multiValued: true, requiresConfirmationWhenInferred: true, description: 'Dokumentierter weiterer Bedarf' },
+  // Decision Memory: Entscheidungen des Inhabers mit Begründung
+  'decision.automation': { layer: 'decision', personalData: false, retentionDays: null, multiValued: true, requiresConfirmationWhenInferred: true, description: 'Entscheidung zur Automatik' },
+  'decision.rule': { layer: 'decision', personalData: false, retentionDays: null, multiValued: true, requiresConfirmationWhenInferred: true, description: 'Festgelegte betriebliche Regel' },
   // Operational Memory (nur was nicht in Vorgangstabellen steht)
   'followup.no_contact_before': { layer: 'operational', personalData: true, retentionDays: YEAR, multiValued: false, requiresConfirmationWhenInferred: true, description: 'Nicht vor diesem Datum nachfassen' },
   'decision.pending': { layer: 'operational', personalData: false, retentionDays: YEAR, multiValued: true, requiresConfirmationWhenInferred: false, description: 'Ausstehende Entscheidung' },

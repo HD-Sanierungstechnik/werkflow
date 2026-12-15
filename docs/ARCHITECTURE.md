@@ -40,6 +40,13 @@ Aktivitätsprotokoll (append-only) ◄── jede Entscheidung mit Gründen
 - `audit_events` (append-only, App-Rolle hat nur INSERT/SELECT)
 - `memory_records`, `memory_feedback_events` (Gedächtnis)
 - `integration_credentials` (verschlüsselt)
+- `autonomy_settings` (Stufe je Bereich, Pause mit Grund und Person), `tasks` (Aufgaben, idempotent über `source_key`)
+
+## Customer-First-Schicht
+
+- **Autonomie vor Tarif.** `followUpPermission(state)` leitet aus Stufe und Pause ab, was erlaubt ist (nichts, Hinweis, Entwurf, Senden nach Freigabe, selbstständig). Der Tarif begrenzt zusätzlich. Die alte Einstellung `autoSendEnabled` wird ignoriert. Pause wird im Versand (`outbox.ts`) geprüft, nicht nur in der Oberfläche.
+- **Radar, Briefing, Zeitachse, Erfolgskonto sind reine Lesesichten** über die Vorgangstabellen und das Gedächtnis. Sie speichern keine eigenen Zahlen. So kann keine Anzeige von der Wirklichkeit abweichen.
+- **Erfolgskonto auf fachlichen Zeitpunkten** (Versand des Angebots, Entwurf, Storno `cancelled_at`, Eingang der Antwort), nicht auf Importzeit. Sonst würde das erste Verbinden eines Postfachs alle Altangebote als „diesen Monat erkannt“ zählen.
 
 ## Persistent Business Memory
 
@@ -66,9 +73,12 @@ Aktivitätsprotokoll (append-only) ◄── jede Entscheidung mit Gründen
 7. **Uralte Angebote (> 90 Tage) nie automatisch.** Verhindert, dass beim ersten Verbinden des Postfachs Dutzende Altkunden angeschrieben werden.
 8. **Vektorsuche bewusst noch nicht.** Geschäftswissen ist strukturiert; Volltextsuche reicht für Notizen. pgvector wird ergänzt, sobald unstrukturierte Inhalte (z. B. Gesprächsnotizen des Customer Agent) das rechtfertigen.
 
+9. **Autonomiestufe „Nur beobachten“ als Standard.** Ein neuer Betrieb sieht zuerst, was WERKFLOW finden würde, bevor irgendetwas entsteht oder gesendet wird.
+10. **Erste echte Integration: IMAP lesend**, nicht Gmail. Viele SHK-Betriebe nutzen Hoster-Postfächer (IONOS, Strato, T-Online). IMAP lässt sich lokal gegen einen echten Dovecot testen. Gmail-Lesezugriff braucht eine kostenpflichtige Sicherheitsprüfung durch Google; Microsoft 365 folgt danach über Graph.
+
 ## Nächste Schritte (Vorschlag)
 
-1. Microsoft 365 und IMAP/SMTP anbinden (Synchronisation → `ingestMessage`, Versand → `MailProvider`), mit Tests gegen echte Testpostfächer.
+1. Connect & Discover: Connector-Rahmen, IMAP lesend, CSV-Import, Kundenabgleich, Exception Center (Plan in `docs/ROADMAP.md`).
 2. Scheduler/Worker (Revenue-Zyklus, Versand, Wiederherstellung, Konsolidierung).
 3. Web-App: Anmeldung, Onboarding, Overview, Revenue Opportunities, Handlungsbedarf, Memory.
 4. Pilotbetriebe und Messung.
