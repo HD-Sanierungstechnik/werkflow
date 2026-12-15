@@ -6,7 +6,8 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Dovecot 2.3 (Konfiguration in scripts/test-imap-server.sh); ubuntu-latest liefert bereits 2.4 mit anderer Syntax.
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16

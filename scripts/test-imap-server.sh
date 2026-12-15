@@ -3,6 +3,7 @@
 # Testkonten werden pro Testlauf über IMAP-Ordner getrennt; Passwörter sind reine Testwerte.
 # Aufruf: scripts/test-imap-server.sh [Basisverzeichnis]
 set -euo pipefail
+case "$(dovecot --version)" in 2.3.*) ;; *) echo "Benötigt Dovecot 2.3 (gefunden: $(dovecot --version))"; exit 1;; esac
 BASE="${1:-/tmp/werkflow-imap}"
 mkdir -p "$BASE/mail" "$BASE/run"
 RUN_USER="${SUDO_USER:-$(id -un)}"
