@@ -100,3 +100,5 @@ Ziel: ein Betrieb verbindet sein Postfach in unter 15 Minuten und sieht danach i
 **Grundsätze:** standardmäßig nur lesen; Schreibrechte getrennt freigeben; WERKFLOW überschreibt nie Daten in Fremdsystemen; Kunden aus mehreren Quellen werden nur bei eindeutigem Abgleich (gleiche E-Mail oder Kundennummer) zusammengeführt, alles darunter wird dem Inhaber vorgelegt; jeder Fehler landet als verständlicher Punkt im Exception Center mit Lösungsweg.
 
 **Phasen:** Connector-Rahmen und Datenmodell → IMAP → Kundenabgleich → Dokumente (Angebots-PDF: Nummer, Summe, Gültigkeit; fehlende Werte bleiben leer) → inkrementeller Sync mit Konflikten → Exception Center → Anbindung an Radar und Gedächtnis → Onboarding-Test mit den 8 Abnahmetests.
+
+**Stand:** Connector-Rahmen, IMAP lesend, PDF-Angebotsdaten, CSV-Import, Kundenabgleich, Exception Center und Widerruf sind gebaut und mit den 8 Abnahmetests gegen echte PostgreSQL und echten Dovecot getestet. Offen: Scheduler, Oberfläche (damit das 15-Minuten-Ziel messbar wird), OCR, Microsoft 365, Lexware Office, Gmail.

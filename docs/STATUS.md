@@ -4,7 +4,7 @@ Stand: 15.12.2026. Legende: **Geplant** = nicht gebaut. **Implementiert** = Code
 
 **Produktionsbereit ist noch nichts.** Es fehlen echte Postfach-Anbindung, Oberfläche, Anmeldung und Betrieb (Hosting, Backups, Monitoring). Die Geschäftslogik darunter ist gebaut und getestet.
 
-Tests: 151 grün (90 Unit-Tests, 61 Integrationstests gegen echte PostgreSQL 16).
+Tests: 180 grün (107 Unit-Tests, 73 Integrationstests gegen echte PostgreSQL 16; davon 12 zusätzlich gegen einen echten IMAP-Server, Dovecot).
 
 **Wichtig:** Alles in „Customer-First“ ist Backend-Logik mit Tests. Es gibt noch keine Oberfläche, die ein Inhaber öffnen kann.
 
@@ -31,7 +31,8 @@ Tests: 151 grün (90 Unit-Tests, 61 Integrationstests gegen echte PostgreSQL 16)
 | Monatliches Kontingent je Tarif | Implementiert | `revenueEngine.ts` |
 | Gmail-Anbindung (OAuth, Sync, Versand) | Geplant | Schnittstelle: `integrations/mail.ts` |
 | Microsoft-365-Anbindung | Geplant | |
-| IMAP/SMTP (IONOS, Strato, T-Online …) | Geplant | |
+| IMAP lesend (IONOS, Telekom, GMX, WEB.DE, eigene Server) | Getestet gegen echten Dovecot; noch nicht gegen die Server der Hoster selbst | `integrations/imap.ts` |
+| SMTP-Versand über das eigene Postfach | Geplant | |
 | Anbindung Handwerker-/Buchhaltungssoftware (z. B. lexoffice, sevDesk) | Geplant, Machbarkeit zu prüfen | |
 | Wartung fällig im Radar (aus vom Inhaber hinterlegtem Wissen, mit Hinweis auf Einwilligung) | Getestet | `services/radar.ts` |
 | Reaktivierung alter Kunden, automatische Wartungsanschreiben | Geplant (rechtliche Prüfung nötig, siehe Strategie) | |
@@ -88,11 +89,19 @@ Tests: 151 grün (90 Unit-Tests, 61 Integrationstests gegen echte PostgreSQL 16)
 
 ## Connect & Discover (Abschnitt 3)
 
-| Funktion | Status |
-|---|---|
-| Einheitliche Connector-Schnittstelle (Verbinden, Test, Rechteprüfung, Erstimport, inkrementeller Sync, Fehler, Wiederholung, Sync-Protokoll, Widerruf) | Geplant, nächster PR |
-| IMAP-Postfach lesend (IONOS, Strato, T-Online …), getestet gegen echten Dovecot-Server | Geplant, nächster PR |
-| CSV-Import Kunden und Angebote als Rückfallebene | Geplant, nächster PR |
-| Kundenabgleich über Quellen mit Konfidenz, unsichere Treffer nie automatisch zusammenführen | Geplant, nächster PR |
-| Exception Center | Geplant |
-| Microsoft 365, Gmail, Lexware Office | Geplant (Gmail braucht Google-Sicherheitsprüfung für eingeschränkte Scopes) |
+| Funktion | Status | Wo |
+|---|---|---|
+| Einheitlicher Connector-Rahmen: Verbinden mit Test (ohne Erfolg wird nichts gespeichert), Rechteprüfung der Ordner, Erstimport (12 Monate), inkrementeller Abruf, Sync-Protokoll, Fehlerklassen, Wiederholung mit wachsendem Abstand, Reparatur, Widerruf | Getestet | `services/connections.ts`, `integrations/connector.ts` |
+| IMAP lesend: Posteingang und Gesendet nur mit `readOnly`, UIDVALIDITY-Wechsel erkannt, Zugangsdaten AES-256-GCM | Getestet gegen echten Dovecot | `integrations/imap.ts` |
+| Angebotsdaten aus PDF-Anhängen mit Textebene (Nummer, Netto, Gültigkeit); nur eindeutig beschriftete Werte, kein Brutto→Netto, Fundstelle gespeichert, PDF-Inhalt nicht gespeichert | Getestet | `domain/documentFields.ts`, `integrations/pdfText.ts` |
+| Texterkennung (OCR) für gescannte PDFs | Geplant. Heute: als „Dokument ohne Text“ markiert, Felder bleiben leer | |
+| CSV/Excel-Export (Kunden, Angebote) als Quelle: Erkennung neu / geändert / fehlt im Export, Konflikt statt Überschreiben lokaler Änderungen | Getestet | `services/fileImport.ts`, `domain/csv.ts` |
+| Kundenabgleich über Quellen: automatisch nur bei gleicher E-Mail oder Kundennummer; sonst Vorschlag mit Begründung; Zusammenführen nur durch Inhaber/Admin | Getestet | `domain/entityResolution.ts`, `services/customerMatching.ts` |
+| Exception Center (Verbindung, Dubletten, unvollständige Dokumente, Importfehler, Konflikte) mit Handlungsempfehlung | Getestet (Backend) | `services/discovery.ts` |
+| Entdeckungsbericht nach dem Verbinden (importiert / abgeleitet / Hypothese / bestätigt), vermutete Leistungen als Gedächtnis-Vorschlag | Getestet | `services/discovery.ts` |
+| Empfehlung des Anbindungswegs je Mailadresse, Hoster-Voreinstellungen | Getestet (Servernamen aus Sekundärquelle, Strato bewusst ohne Voreinstellung) | `domain/integrationAdvice.ts` |
+| Zeitgesteuerte Synchronisation | Geplant (Funktion vorhanden, Scheduler fehlt) | |
+| Onboarding in 15 Minuten | Nicht messbar, solange es keine Oberfläche gibt | |
+| Microsoft 365, Lexware Office, Gmail | Geplant | |
+
+**Bekannte Grenze:** Der Abruf läuft innerhalb einer Datenbanktransaktion. Für die ersten Betriebe unkritisch, für große Postfächer wird der Abruf in Stapel-Transaktionen aufgeteilt.

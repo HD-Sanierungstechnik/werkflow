@@ -4,7 +4,9 @@
   "private": true,
   "description": "WERKFLOW – der digitale Mitarbeiter für Handwerksbetriebe. Modul 1: WERKFLOW REVENUE.",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -13,11 +15,16 @@
     "db:migrate": "tsx src/db/migrate.ts"
   },
   "dependencies": {
-    "pg": "^8.23.1"
+    "imapflow": "^2.15.0",
+    "mailparser": "^3.15.5",
+    "pg": "^8.23.1",
+    "unpdf": "^3.1.0"
   },
   "devDependencies": {
+    "@types/mailparser": "^3.9.0",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
+    "pdf-lib": "^1.17.1",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vitest": "^3.2.7"

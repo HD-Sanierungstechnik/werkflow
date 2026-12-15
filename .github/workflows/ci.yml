@@ -25,5 +25,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Echten IMAP-Testserver starten (Dovecot)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q dovecot-imapd
+          sudo scripts/test-imap-server.sh /tmp/werkflow-imap
       - run: npm run typecheck
       - run: npm test

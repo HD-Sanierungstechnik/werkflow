@@ -46,6 +46,7 @@ Weitere Agenten erst, wenn Revenue bei echten Betrieben nachweislich funktionier
   - `npm run typecheck`
   - `npm test` (alle Tests; DB-Tests brauchen `TEST_DATABASE_URL`, Standard: lokaler Socket, Datenbank `werkflow_test`)
   - `npm run db:migrate` (mit `DATABASE_URL`)
+  - `sudo scripts/test-imap-server.sh` startet einen echten Dovecot-IMAP-Server für `tests/db/connect.test.ts` (Port 1143). Ohne ihn schlagen diese Tests fehl, statt still übersprungen zu werden.
 - **Datenbank-Tests** bauen das Schema pro Datei neu auf. Sie laufen nicht parallel.
 
 ## Arbeitsweise

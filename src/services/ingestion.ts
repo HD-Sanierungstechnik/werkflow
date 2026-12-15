@@ -11,7 +11,14 @@ import { detectDocument } from '../domain/quoteDetection.js';
 import { analyzeReply, consequenceOf } from '../domain/replyAnalysis.js';
 import { matchReplyToQuote, type QuoteCandidate } from '../domain/replyMatching.js';
 import { normalizeEmail, normalizeMessageId } from '../domain/text.js';
+import { extractQuoteFields, FIELD_LABELS, type QuoteField } from '../domain/documentFields.js';
+import { pdfToText } from '../integrations/pdfText.js';
 import { audit, upsertAttention } from './records.js';
+
+/** Anhang wie vom Postfach geliefert. `content` wird ausgewertet, aber nie gespeichert. */
+export interface IncomingAttachment extends Attachment {
+  content?: Uint8Array;
+}
 
 export interface IncomingMessage {
   direction: 'inbound' | 'outbound';
@@ -23,8 +30,10 @@ export interface IncomingMessage {
   subject: string;
   bodyText: string;
   sentAt: Date;
-  attachments?: Attachment[];
+  attachments?: IncomingAttachment[];
   headers?: Record<string, string>;
+  /** Verbindung, aus der die Nachricht stammt (Herkunft für Sync-Protokoll und Widerruf). */
+  sourceConnectionId?: string | null;
   /** Anzeigename des Gegenübers, falls vom Postfach geliefert. */
   counterpartName?: string | null;
 }
@@ -39,6 +48,9 @@ export interface IngestResult {
 
 async function findOrCreateCustomer(db: Db, tenantId: string, email: string, name: string | null): Promise<string> {
   const normalized = normalizeEmail(email);
+  // Weitere Adressen eines (zusammengeführten oder importierten) Kunden zuerst.
+  const known = await db.query(`SELECT customer_id FROM customer_identities WHERE kind = 'email' AND value = $1`, [normalized]);
+  if (known.rows[0]) return known.rows[0].customer_id;
   const { rows } = await db.query(
     `INSERT INTO customers (tenant_id, email, name) VALUES ($1, $2, $3)
      ON CONFLICT (tenant_id, email_normalized) DO UPDATE SET name = coalesce(customers.name, EXCLUDED.name)
@@ -67,14 +79,15 @@ export async function ingestMessage(db: Db, tenantId: string, input: IncomingMes
 
   const inserted = await db.query(
     `INSERT INTO messages (tenant_id, customer_id, direction, external_id, in_reply_to, "references", from_address,
-       to_addresses, subject, body_text, sent_at, attachments, headers, analysis)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+       to_addresses, subject, body_text, sent_at, attachments, headers, analysis, source_connection_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
      ON CONFLICT (tenant_id, external_id) DO NOTHING RETURNING id`,
     [
       tenantId, customerId, input.direction, externalId, input.inReplyTo ? normalizeMessageId(input.inReplyTo) : null,
       (input.references ?? []).map(normalizeMessageId), normalizeEmail(input.fromAddress), input.toAddresses.map(normalizeEmail),
-      input.subject, input.bodyText, input.sentAt, JSON.stringify(input.attachments ?? []), JSON.stringify(input.headers ?? {}),
-      analysis ? JSON.stringify(analysis) : null,
+      input.subject, input.bodyText, input.sentAt,
+      JSON.stringify((input.attachments ?? []).map((a) => ({ filename: a.filename, mimeType: a.mimeType }))),
+      JSON.stringify(input.headers ?? {}), analysis ? JSON.stringify(analysis) : null, input.sourceConnectionId ?? null,
     ],
   );
   if (!inserted.rows[0]) {
@@ -143,12 +156,15 @@ async function handleOutbound(db: Db, tenantId: string, messageId: string, custo
 
   if (detection.verdict === 'not_quote' || !customerId) return { outcome: 'no_quote' };
 
+  const doc = await readQuoteDocument(input);
   const { rows } = await db.query(
-    `INSERT INTO quotes (tenant_id, customer_id, source_message_id, quote_number, title, sent_at, detection_verdict, detection)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+    `INSERT INTO quotes (tenant_id, customer_id, source_message_id, quote_number, title, sent_at, detection_verdict, detection,
+       amount_net_cents, valid_until, data_gaps, field_sources, source_connection_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
      ON CONFLICT (tenant_id, source_message_id) DO NOTHING RETURNING id`,
-    [tenantId, customerId, messageId, detection.quoteNumber, cleanTitle(input.subject), input.sentAt, detection.verdict,
-      JSON.stringify(detection)],
+    [tenantId, customerId, messageId, detection.quoteNumber ?? doc.fields?.quoteNumber ?? null, cleanTitle(input.subject), input.sentAt,
+      detection.verdict, JSON.stringify(detection), doc.fields?.amountNetCents ?? null, doc.fields?.validUntil ?? null,
+      doc.gaps, JSON.stringify(doc.sources), input.sourceConnectionId ?? null],
   );
   const quoteId: string | null = rows[0]?.id ?? null;
   if (quoteId) {
@@ -156,6 +172,14 @@ async function handleOutbound(db: Db, tenantId: string, messageId: string, custo
       actorType: 'agent', actorId: 'revenue', action: detection.verdict === 'quote' ? 'quote.detected' : 'quote.needs_review',
       entityType: 'quote', entityId: quoteId, explanation: detection.reasons.join(' '), details: { score: detection.score },
     });
+    if (doc.readable && doc.fields && doc.fields.missing.some((f) => f !== 'quote_number' || !detection.quoteNumber)) {
+      const missing = doc.fields.missing.filter((f) => f !== 'quote_number' || !detection.quoteNumber);
+      await upsertAttention(db, tenantId, {
+        quoteId, customerId, kind: 'DOCUMENT_INCOMPLETE', priority: 'normal',
+        explanation: `Im Angebot „${input.subject}“ fehlt: ${missing.map((f) => FIELD_LABELS[f]).join(', ')}. WERKFLOW lässt die Felder leer, bis Sie sie ergänzen. ${doc.fields.notes.join(' ')}`.trim(),
+        dedupeKey: `doc-incomplete:${quoteId}`,
+      });
+    }
     if (detection.verdict === 'needs_review') {
       await upsertAttention(db, tenantId, {
         quoteId, customerId, kind: 'QUOTE_NEEDS_REVIEW', priority: 'normal',
@@ -165,6 +189,27 @@ async function handleOutbound(db: Db, tenantId: string, messageId: string, custo
     }
   }
   return { outcome: detection.verdict, quoteId };
+}
+
+/**
+ * Liest Angebotsdaten aus PDF-Anhängen mit Textebene. Gescannte PDFs (ohne Text) werden nicht geraten:
+ * Dann bleiben alle Felder leer und der Grund steht in `data_gaps`.
+ */
+async function readQuoteDocument(input: IncomingMessage): Promise<{
+  readable: boolean; fields: ReturnType<typeof extractQuoteFields> | null; gaps: string[]; sources: Record<string, unknown>;
+}> {
+  const pdfs = (input.attachments ?? []).filter((a) => a.mimeType === 'application/pdf' && a.content);
+  for (const a of pdfs) {
+    const text = await pdfToText(a.content as Uint8Array);
+    if (!text) continue;
+    const fields = extractQuoteFields(text);
+    const sources: Record<string, unknown> = {};
+    for (const [k, line] of Object.entries(fields.evidence)) sources[k] = { document: a.filename, line };
+    return { readable: true, fields, gaps: fields.missing as string[], sources };
+  }
+  const gaps: (QuoteField | string)[] = ['amount_net', 'valid_until'];
+  if (pdfs.length) gaps.push('document_without_text');
+  return { readable: false, fields: null, gaps: gaps as string[], sources: {} };
 }
 
 function cleanTitle(subject: string): string {
@@ -202,7 +247,7 @@ async function handleInbound(
             array_remove(array_append(array_agg(f.outbound_message_id), sm.external_id), NULL) AS known_ids
        FROM quotes q
        JOIN customers c ON c.id = q.customer_id
-       JOIN messages sm ON sm.id = q.source_message_id
+       LEFT JOIN messages sm ON sm.id = q.source_message_id
        LEFT JOIN follow_ups f ON f.quote_id = q.id
       WHERE q.status = 'open' OR q.sent_at > now() - interval '365 days'
       GROUP BY q.id, c.email, sm.external_id`,
