@@ -62,6 +62,14 @@ Aktivitätsprotokoll (append-only) ◄── jede Entscheidung mit Gründen
 - **Konsolidierung** (`consolidate`): Ablauf, Löschung nach Aufbewahrungsfrist, Zusammenführen von Duplikaten, Präferenzmuster aus Korrekturen.
 - **Kontrolle durch den Inhaber:** auflisten, korrigieren (mit Verlauf), bestätigen, löschen (Inhalt inkl. früherer Fassungen wird entfernt), exportieren, Kunde vollständig löschen.
 
+## Connect & Discover
+
+- **Eine Verbindung = eine Zeile in `connections`** (Art, Konto, nicht geheime Einstellungen, Zugriff `read`, Status). Passwörter nur in `integration_credentials`, verschlüsselt und an Betrieb + Konto gebunden. Widerruf löscht die Zugangsdaten, die Verbindung bleibt als Herkunftsnachweis.
+- **Herkunft:** `messages.source_connection_id`, `quotes.source_connection_id`, `customer_identities.connection_id`, `external_records` (externe ID, Inhalts-Hash, zuletzt importierte Werte). Darauf beruhen Änderungserkennung, Konflikte und „importierte Daten löschen“.
+- **Sync-Ablauf:** erst Gesendet (Angebote), dann Posteingang (Antworten), stapelweise; Fortschritt je Ordner in `sync_cursors`; jeder Lauf in `sync_runs`. Doppelte Nachrichten verhindert weiterhin die Aufnahme über die Message-ID.
+- **Fehler:** `auth` → „Anmeldung erneuern“ sofort; `unreachable` → stilles Wiederholen, Hinweis ab dem 3. Fehlschlag; `permission`/`protocol` → Hinweis. Alle Hinweise landen über `attention_items` im Exception Center und werden nach erfolgreichem Abruf automatisch erledigt.
+- **Konflikte beim Import:** Ein Feld wird aus der Quelle nur übernommen, wenn WERKFLOW noch den zuletzt importierten Wert hat. Sonst Konflikt zur Entscheidung.
+
 ## Entscheidungen
 
 1. **TypeScript + PostgreSQL, kein ORM.** Ein Stack für Backend und späteres Web-Frontend. Row-Level-Security und Constraints sind die zentralen Sicherheitsgarantien und sollen im SQL sichtbar bleiben.
@@ -76,9 +84,14 @@ Aktivitätsprotokoll (append-only) ◄── jede Entscheidung mit Gründen
 9. **Autonomiestufe „Nur beobachten“ als Standard.** Ein neuer Betrieb sieht zuerst, was WERKFLOW finden würde, bevor irgendetwas entsteht oder gesendet wird.
 10. **Erste echte Integration: IMAP lesend**, nicht Gmail. Viele SHK-Betriebe nutzen Hoster-Postfächer (IONOS, Strato, T-Online). IMAP lässt sich lokal gegen einen echten Dovecot testen. Gmail-Lesezugriff braucht eine kostenpflichtige Sicherheitsprüfung durch Google; Microsoft 365 folgt danach über Graph.
 
+11. **Zusammenführen nur durch Menschen.** Harte Kennungen (E-Mail, Kundennummer derselben Quelle) verknüpfen automatisch, alles andere wird vorgeschlagen. Gleicher Name allein erzeugt nicht einmal einen Vorschlag.
+12. **PDF lesen ja, OCR noch nicht.** Angebote aus Fachsoftware haben eine Textebene. OCR lohnt erst, wenn Pilotbetriebe nennenswert gescannte Angebote verschicken.
+
 ## Nächste Schritte (Vorschlag)
 
-1. Connect & Discover: Connector-Rahmen, IMAP lesend, CSV-Import, Kundenabgleich, Exception Center (Plan in `docs/ROADMAP.md`).
+1. Scheduler/Worker für Synchronisation, Revenue-Zyklus, Versand, Konsolidierung.
+2. Web-App mit den 5 Bereichen; Onboarding-Fluss auf Basis von `recommendMailConnection`, `connectImap`, `discover`.
+3. Microsoft 365 (Graph, lesend) gegen einen echten Test-Tenant.
 2. Scheduler/Worker (Revenue-Zyklus, Versand, Wiederherstellung, Konsolidierung).
 3. Web-App: Anmeldung, Onboarding, Overview, Revenue Opportunities, Handlungsbedarf, Memory.
 4. Pilotbetriebe und Messung.

@@ -38,7 +38,8 @@ export async function runRevenueCycle(db: Db, tenantId: string, now = new Date()
   const report: CycleReport = { evaluated: 0, draftsCreated: 0, autoApproved: 0, escalations: 0, waiting: 0, stopped: 0 };
 
   const quotes = await db.query(
-    `SELECT q.*, m.subject AS source_subject FROM quotes q JOIN messages m ON m.id = q.source_message_id
+    `SELECT q.*, coalesce(m.subject, 'Angebot ' || coalesce(q.quote_number, '') || ' ' || q.title) AS source_subject
+       FROM quotes q LEFT JOIN messages m ON m.id = q.source_message_id
       WHERE q.status = 'open' ORDER BY q.sent_at`,
   );
 

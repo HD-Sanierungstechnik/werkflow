@@ -6,7 +6,8 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Dovecot 2.3 (Konfiguration in scripts/test-imap-server.sh); ubuntu-latest liefert bereits 2.4 mit anderer Syntax.
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16
@@ -25,5 +26,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Echten IMAP-Testserver starten (Dovecot)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q dovecot-imapd
+          sudo scripts/test-imap-server.sh /tmp/werkflow-imap
       - run: npm run typecheck
       - run: npm test

@@ -18,16 +18,19 @@ export type Permission =
   | 'memory.edit'
   | 'memory.delete'
   | 'memory.export'
-  | 'integrations.manage';
+  | 'integrations.manage'
+  | 'customers.merge';
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: [
     'dashboard.read', 'audit.read', 'followup.approve', 'followup.cancel', 'quote.update_status',
     'settings.update', 'memory.read', 'memory.edit', 'memory.delete', 'memory.export', 'integrations.manage',
+    'customers.merge',
   ],
   admin: [
     'dashboard.read', 'audit.read', 'followup.approve', 'followup.cancel', 'quote.update_status',
     'settings.update', 'memory.read', 'memory.edit', 'memory.delete', 'integrations.manage',
+    'customers.merge',
   ],
   staff: ['dashboard.read', 'followup.approve', 'followup.cancel', 'quote.update_status', 'memory.read'],
   viewer: ['dashboard.read'],

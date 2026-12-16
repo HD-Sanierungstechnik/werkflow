@@ -129,3 +129,25 @@ export async function upsertAttention(
   );
   return (rowCount ?? 0) > 0;
 }
+
+/** Wie `upsertAttention`, öffnet einen erledigten Punkt aber erneut (z. B. Verbindungsfehler tritt wieder auf). */
+export async function raiseAttention(
+  db: Db,
+  tenantId: string,
+  item: { quoteId?: string | null; customerId?: string | null; kind: string; priority: 'urgent' | 'normal'; explanation: string; dedupeKey: string },
+  now = new Date(),
+): Promise<void> {
+  await db.query(
+    `INSERT INTO attention_items (tenant_id, quote_id, customer_id, kind, priority, explanation, dedupe_key, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     ON CONFLICT (tenant_id, dedupe_key) DO UPDATE
+       SET explanation = EXCLUDED.explanation, priority = EXCLUDED.priority, status = 'open', resolved_at = NULL,
+           created_at = CASE WHEN attention_items.status = 'resolved' THEN EXCLUDED.created_at ELSE attention_items.created_at END`,
+    [tenantId, item.quoteId ?? null, item.customerId ?? null, item.kind, item.priority, item.explanation, item.dedupeKey, now],
+  );
+}
+
+export async function resolveAttentionByKey(db: Db, keys: string[], now = new Date()): Promise<void> {
+  if (!keys.length) return;
+  await db.query(`UPDATE attention_items SET status = 'resolved', resolved_at = $2 WHERE dedupe_key = ANY($1) AND status = 'open'`, [keys, now]);
+}

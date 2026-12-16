@@ -49,7 +49,7 @@ export interface Quote {
   amountNetCents: number | null;
   sentAt: Date;
   validUntil: Date | null;
-  sourceMessageId: Id;
+  sourceMessageId: Id | null;
   status: QuoteStatus;
 }
 
