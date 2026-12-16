@@ -68,3 +68,24 @@ export async function resolveIntakeRoute(pool: pg.Pool, kind: 'web_form' | 'what
     client.release();
   }
 }
+
+/**
+ * Ohne Mandant, aber als werkflow_app (ohne RLS-Umgehung): nur für Anmeldung, Sitzung aus Cookie,
+ * Einladungslinks und Anmelde-Begrenzung. Mandantendaten sind hier nur über die eng begrenzten
+ * SECURITY-DEFINER-Funktionen erreichbar.
+ */
+export async function withAppRole<T>(pool: pg.Pool, fn: (db: Db) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SET LOCAL ROLE werkflow_app');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
+  }
+}

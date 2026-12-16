@@ -383,7 +383,7 @@ export async function getOpportunityDashboard(db: Db, userId: string, now = new 
     && ((r.qualification?.flags ?? []).some((f: string) => f === 'out_of_scope' || f === 'possible_duplicate') || r.next_step === 'review');
   const decisionsNeeded = cards.filter(({ r }) => isDecision(r)).map((x) => x.card);
   const topOpportunities = cards
-    .filter(({ r }) => (r.qualification?.flags ?? []).includes('promising') && r.priority !== 'emergency' && r.priority !== 'urgent' && !isDecision(r))
+      .filter(({ r }) => (r.qualification?.flags ?? []).includes('promising') && r.status !== 'waiting_for_customer' && r.priority !== 'emergency' && r.priority !== 'urgent' && !isDecision(r))
     .sort((a, b) => (b.r.score ?? 0) - (a.r.score ?? 0)).slice(0, 10).map((x) => x.card);
   const waitingForCustomer = cards.filter(({ r }) => r.status === 'waiting_for_customer').map((x) => x.card);
 

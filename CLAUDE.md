@@ -43,13 +43,15 @@ Weitere Agenten erst, wenn Revenue bei echten Betrieben nachweislich funktionier
   - `src/db/` Pool, `withTenant`, Migrationen (`migrations/*.sql`)
   - `src/services/` Abläufe mit Datenbank: Aufnahme, Revenue-Zyklus, Versand, Gedächtnis
   - `src/integrations/` Schnittstellen zu externen Diensten
-  - `src/http/` öffentliche HTTP-Eingänge (ohne Anmeldung; Mitarbeiter-API erst mit Login)
+  - `src/http/` HTTP: öffentliche Eingänge (`server.ts`) und Mitarbeiter-Oberfläche mit Anmeldung (`staff.ts`, `ui.ts`)
+  - `src/cli/` Betreiber-Befehle (Betrieb anlegen, einladen)
   - `tests/unit/` ohne Datenbank, `tests/db/` gegen echte PostgreSQL
 - **Befehle:**
   - `npm run typecheck`
   - `npm test` (alle Tests; DB-Tests brauchen `TEST_DATABASE_URL`, Standard: lokaler Socket, Datenbank `werkflow_test`)
   - `npm run db:migrate` (mit `DATABASE_URL`)
-  - `npm run start:intake` startet die öffentlichen Front-Desk-Eingänge (Formular, WhatsApp-Webhook)
+  - `npm start` startet den HTTP-Server: Front-Desk-Eingänge (Formular, WhatsApp-Webhook) und die Mitarbeiter-Oberfläche (`/anmelden`, `/heute`, `/chancen`). `PUBLIC_BASE_URL` mit https setzt Secure-Cookies.
+  - `npm run account -- create-tenant --name "…" --owner mail@…` legt einen Betrieb an und gibt den Einladungslink des Inhabers aus; `npm run account -- invite --tenant <id> --email … --role staff`
   - `sudo scripts/test-imap-server.sh` startet einen echten Dovecot-IMAP-Server für `tests/db/connect.test.ts` (Port 1143). Ohne ihn schlagen diese Tests fehl, statt still übersprungen zu werden.
 - **Datenbank-Tests** bauen das Schema pro Datei neu auf. Sie laufen nicht parallel.
 

@@ -8,6 +8,7 @@
  */
 import type { Db } from '../db/pool.js';
 import { DAY_MS } from '../domain/text.js';
+const INTAKE_CHANNEL_LABELS = { email: 'E-Mail', web_form: 'Website-Formular', whatsapp: 'WhatsApp', phone_note: 'Telefonnotiz' } as const;
 
 export type OpportunityKind =
   | 'CUSTOMER_AWAITING_REPLY'
@@ -239,7 +240,7 @@ export async function scanOpportunities(db: Db, now = new Date()): Promise<Oppor
       key: `inquiry:${r.id}`, kind: decision ? 'INQUIRY_DECISION' : 'NEW_INQUIRY',
       title: `${r.priority === 'emergency' ? 'NOTFALL: ' : r.priority === 'urgent' ? 'Dringend: ' : ''}${r.title} (${r.reference})`,
       description: [q.priorityExplanation, q.nextStepReason].filter(Boolean).join(' '),
-      customer: cust(r), entity: { type: 'intake_case', id: r.id }, source: `Front Desk (${r.channel})`, at: new Date(r.first_received_at),
+      customer: cust(r), entity: { type: 'intake_case', id: r.id }, source: `Anfrage über ${INTAKE_CHANNEL_LABELS[r.channel as keyof typeof INTAKE_CHANNEL_LABELS] ?? r.channel}`, at: new Date(r.first_received_at),
       relevance: hot || decision ? 3 : 2, confidence: 1, confidenceBasis: 'Eingegangene Anfrage; Bewertung nach festen, einsehbaren Kriterien.',
       recommendedAction: q.nextStep ? `Nächster Schritt: ${({ ask_clarification: 'Rückfrage stellen', prepare_site_visit: 'Besichtigung vorbereiten', review: 'Prüfen', prepare_quote: 'Angebot vorbereiten', decline_politely: 'Freundlich absagen' } as Record<string, string>)[q.nextStep] ?? q.nextStep}.` : 'Anfrage prüfen.',
       value: null,

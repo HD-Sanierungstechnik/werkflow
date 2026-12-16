@@ -5,8 +5,7 @@
  *   GET  /v1/webhooks/whatsapp        Webhook-Verifizierung (Meta)
  *   POST /v1/webhooks/whatsapp        Eingehende WhatsApp-Nachrichten (Signatur X-Hub-Signature-256)
  *
- * Mitarbeiter-Funktionen (Vorgänge, Dashboard, Freigaben) sind Service-Funktionen. Sie werden erst über
- * HTTP angeboten, wenn die Anmeldung steht (siehe docs/STATUS.md) – ohne Anmeldung wären Kundendaten offen.
+ * Dazu die Mitarbeiter-Oberfläche mit Anmeldung (siehe staff.ts): /anmelden, /heute, /chancen, /anfragen/:id …
  *
  * Reihenfolge je Anfrage: prüfen → roh sichern (eigene Transaktion) → verarbeiten. Was gesichert ist,
  * geht nicht verloren, auch wenn die Verarbeitung scheitert.
@@ -20,6 +19,7 @@ import { toE164 } from '../domain/phone.js';
 import { parseWebhook, verifySignature, verifySubscription } from '../integrations/whatsapp.js';
 import { hashFormKey, loadFormConfig } from '../services/channels.js';
 import { receiveInquiryDurable, type FrontDeskDeps, type IntakeAttachment } from '../services/frontDesk.js';
+import { createStaffHandler } from './staff.js';
 
 export interface ServerOptions {
   pool: pg.Pool;
@@ -30,6 +30,10 @@ export interface ServerOptions {
   rateLimit?: number;
   now?: () => Date;
   log?: (msg: string) => void;
+  /** Sitzungs-Cookie nur über HTTPS senden (in Produktion Pflicht). */
+  secureCookies?: boolean;
+  /** Öffentliche Adresse der Oberfläche (für Einladungslinks und Origin-Prüfung). */
+  publicBaseUrl?: string;
 }
 
 export const LIMITS = {
@@ -204,10 +208,13 @@ export function createServer(opts: ServerOptions): http.Server {
     return send(res, 200, { ok: true, processed });
   }
 
+  const staff = createStaffHandler({ pool: opts.pool, deps: opts.deps, secureCookies: opts.secureCookies, publicBaseUrl: opts.publicBaseUrl, now: opts.now, log });
+
   return http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     try {
       if (url.pathname === '/health') return send(res, 200, { ok: true });
+      if (await staff(req, res, url)) return;
       const form = /^\/v1\/intake\/forms\/([^/]+)$/.exec(url.pathname);
       if (form) return await handleForm(req, res, decodeURIComponent(form[1]!));
       if (url.pathname === '/v1/webhooks/whatsapp') return await handleWhatsApp(req, res, url);

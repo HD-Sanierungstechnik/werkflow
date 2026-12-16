@@ -164,7 +164,7 @@ describe('Opportunity-Scoring', () => {
     expect(q.score).toBeGreaterThanOrEqual(80);
     expect(q.flags[0]).toBe('promising');
     expect(q.nextStep).toBe('prepare_site_visit');
-    expect(q.priorityExplanation).toMatch(/^Vorne, weil/);
+    expect(q.priorityExplanation).toMatch(/^Weit vorne\. Stärken:/);
   });
 
   it('Außerhalb des Gebiets → zur Prüfung, Absage nur als Option', () => {

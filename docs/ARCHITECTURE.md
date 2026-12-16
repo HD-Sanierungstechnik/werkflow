@@ -99,13 +99,14 @@ Aktivitätsprotokoll (append-only) ◄── jede Entscheidung mit Gründen
 
 13. **Front Desk regelbasiert, ohne Sprachmodell.** Rückfragen sind feste, geprüfte Bausteine je Leistung; so kann kein Text eine Preis- oder Terminzusage erfinden. Die KI-Gesprächsführung aus AI Front Desk wurde bewusst nicht übernommen, wohl aber WhatsApp-Webhook, Signaturprüfung, Telefonnummern-Normalisierung und die Telefon-Schnittstelle.
 14. **Score = Passung und Bearbeitungsreife, nicht Erfolgsaussicht.** Persönliche Merkmale, Wohngegend oder vermutete Zahlungsfähigkeit werden nicht erhoben. Historische Quoten erscheinen nur als Vergangenheit ab 5 entschiedenen Fällen.
-15. **Mitarbeiter-HTTP-API erst mit Anmeldung.** Vorgänge und Dashboard sind Service-Funktionen; ohne Login über HTTP wären Kundendaten offen.
+15. **Mitarbeiter-HTTP erst mit Anmeldung.** Vorgänge und Dashboard sind Service-Funktionen; über HTTP gibt es sie nur nach Login (siehe 16).
+16. **Eigene Anmeldung wie in AI Front Desk, aber ohne RLS-Umgehung.** Übernommen: scrypt-Hashing, Sitzungen in PostgreSQL mit gehashtem Token, CSRF-Token je Sitzung, Versuchslimit in der Datenbank. Anders: AI Front Desk nutzt für Anmeldung eine Verbindung, die RLS umgeht (`withSystem`). WERKFLOW löst den Mandanten aus E-Mail, Sitzung oder Einladung nur über drei SECURITY-DEFINER-Funktionen auf, die genau eine Zeile liefern; alles danach läuft über `withTenant`. Keine offene Registrierung: Betriebe legt der Betreiber an, Personen werden eingeladen. Kein externer Anbieter, damit keine Kundendaten an Dritte gehen und kein weiterer Auftragsverarbeiter nötig ist.
+17. **Oberfläche server-gerendert, ohne Framework und ohne JavaScript im Browser.** Jede Ausgabe wird escaped, die Content-Security-Policy verbietet Skripte und Inline-Styles. Formulare funktionieren auf jedem Gerät. Ein Frontend-Framework lohnt erst, wenn Interaktionen es verlangen (z. B. Live-Aktualisierung).
 
 ## Nächste Schritte (Vorschlag)
 
-1. Scheduler/Worker für Synchronisation, Revenue-Zyklus, Versand, Konsolidierung.
-2. Web-App mit den 5 Bereichen; Onboarding-Fluss auf Basis von `recommendMailConnection`, `connectImap`, `discover`.
-3. Microsoft 365 (Graph, lesend) gegen einen echten Test-Tenant.
-2. Scheduler/Worker (Revenue-Zyklus, Versand, Wiederherstellung, Konsolidierung).
-3. Web-App: Anmeldung, Onboarding, Overview, Revenue Opportunities, Handlungsbedarf, Memory.
-4. Pilotbetriebe und Messung.
+1. Scheduler/Worker für Synchronisation, Revenue-Zyklus, Versand (auch freigegebene Front-Desk-Antworten), Konsolidierung.
+2. Hosting in der EU mit HTTPS, Backups, Monitoring.
+3. Weitere Seiten: Onboarding (Postfach verbinden, Profil), Angebote, Kunden, Einstellungen.
+4. Microsoft 365 (Graph, lesend) gegen einen echten Test-Tenant.
+5. Pilotbetriebe und Messung.

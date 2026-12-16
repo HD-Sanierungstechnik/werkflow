@@ -314,7 +314,7 @@ describe('8. Opportunity Intelligence', () => {
     expect(dash.decisionsNeeded[0]!.flags).toContain('Außerhalb des Leistungsspektrums');
     expect(dash.topOpportunities.map((c) => c.title)).toEqual(['Badsanierung – München']);
     expect(dash.topOpportunities[0]).toMatchObject({ score: 90, maxAssessable: 100, nextStep: 'Besichtigung vorbereiten' }); // 10 Punkte nur bei belegter Kundenbeziehung
-    expect(dash.topOpportunities[0]!.why).toMatch(/^Vorne, weil leistung passt zum betrieb und einsatzort im tätigkeitsgebiet/);
+    expect(dash.topOpportunities[0]!.why).toMatch(/^Weit vorne\. Stärken: Leistung passt zum Betrieb, Einsatzort im Tätigkeitsgebiet/);
     expect(dash.profileGaps).toHaveLength(0);
     const radar = await tx(A.tenantId, (db) => scanOpportunities(db, NOW));
     expect(radar.filter((o) => o.kind === 'NEW_INQUIRY' || o.kind === 'INQUIRY_DECISION')).toHaveLength(4);
