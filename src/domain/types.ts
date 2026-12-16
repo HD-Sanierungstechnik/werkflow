@@ -101,8 +101,9 @@ export interface RevenueSettings {
   followUpDelaysDays: number[];
   /** Mindestabstand zu JEDER Kommunikation mit dem Kunden. */
   minDaysSinceAnyContact: number;
+  /** @deprecated Ersetzt durch Autonomiestufe "autonomous" (autonomy_settings). Wird ignoriert. */
   autoSendEnabled: boolean;
-  /** Welche Schritte automatisch (ohne Freigabe) gesendet werden dürfen. */
+  /** Welche Schritte automatisch (ohne Freigabe) gesendet werden dürfen – nur in Stufe "autonomous". */
   autoSendSteps: number[];
   sendWindow: SendWindow;
   addressForm: 'sie' | 'du';

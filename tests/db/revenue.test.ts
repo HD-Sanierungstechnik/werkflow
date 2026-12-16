@@ -253,7 +253,7 @@ describe('Nachfassen ohne Doppelungen', () => {
   });
 
   it('Tarif "Professional" mit aktivierter Automatik gibt Schritt 1 selbst frei – und dokumentiert es', async () => {
-    const P = await seedTenant(pool, 'Profi GmbH', 'professional', { autoSendEnabled: true, autoSendSteps: [1] });
+    const P = await seedTenant(pool, 'Profi GmbH', 'professional', { autoSendSteps: [1] }, 'autonomous');
     await tx(P.tenantId, (db) => ingestMessage(db, P.tenantId, quoteMail()));
     await tx(P.tenantId, (db) => runRevenueCycle(db, P.tenantId, MONDAY_AFTER));
     const s = await tx(P.tenantId, async (db) => ({

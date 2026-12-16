@@ -16,7 +16,7 @@ export async function freshDb(): Promise<pg.Pool> {
 }
 
 /** Legt einen Betrieb samt Inhaber an (als Admin, außerhalb der RLS). */
-export async function seedTenant(pool: pg.Pool, name: string, plan = 'starter', settings: object = {}) {
+export async function seedTenant(pool: pg.Pool, name: string, plan = 'starter', settings: object = {}, level = 'execute_after_approval') {
   const t = (await pool.query('INSERT INTO tenants (name, plan) VALUES ($1, $2) RETURNING id', [name, plan])).rows[0].id as string;
   const mk = async (role: string) =>
     (await pool.query('INSERT INTO users (tenant_id, email, role) VALUES ($1, $2, $3) RETURNING id', [t, `${role}@${t.slice(0, 8)}.de`, role])).rows[0].id as string;
@@ -26,6 +26,8 @@ export async function seedTenant(pool: pg.Pool, name: string, plan = 'starter', 
   await pool.query('INSERT INTO revenue_settings (tenant_id, settings) VALUES ($1, $2)', [
     t, JSON.stringify({ senderName: 'Thomas Huber', companyName: name, signature: name, ...settings }),
   ]);
+  // Wie ein Inhaber nach der Testphase: Nachfassen nach Freigabe.
+  if (level) await pool.query('INSERT INTO autonomy_settings (tenant_id, followup_level) VALUES ($1, $2)', [t, level]);
   return { tenantId: t, owner, staff, viewer };
 }
 

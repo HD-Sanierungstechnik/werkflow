@@ -19,14 +19,14 @@ interface AgentScope {
 
 export const AGENT_SCOPES: Record<AgentName, AgentScope> = {
   customer: {
-    layers: ['business', 'customer', 'operational', 'preference'],
+    layers: ['business', 'customer', 'operational', 'preference', 'decision'],
     keyPrefixes: ['company.', 'contact.', 'customer.', 'followup.no_contact_before', 'decision.', 'communication.'],
     personalData: true,
     canWrite: true,
   },
   revenue: {
-    layers: ['business', 'customer', 'operational', 'preference', 'learning'],
-    keyPrefixes: ['company.name', 'company.rule', 'contact.', 'customer.agreement', 'followup.', 'communication.', 'automation.', 'insight.followup'],
+    layers: ['business', 'customer', 'operational', 'preference', 'learning', 'decision'],
+    keyPrefixes: ['company.name', 'company.rule', 'contact.', 'customer.agreement', 'customer.maintenance_due', 'customer.need', 'followup.', 'communication.', 'automation.', 'insight.followup', 'decision.'],
     personalData: true,
     canWrite: true,
   },
@@ -43,7 +43,7 @@ export const AGENT_SCOPES: Record<AgentName, AgentScope> = {
     canWrite: false,
   },
   intelligence: {
-    layers: ['business', 'operational', 'learning', 'preference'],
+    layers: ['business', 'operational', 'learning', 'preference', 'decision'],
     keyPrefixes: [],
     personalData: false,
     canWrite: true,
