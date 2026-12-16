@@ -12,8 +12,8 @@ import { remember } from './memory.js';
 export async function getAutonomy(db: Db): Promise<AutonomyState> {
   const { rows } = await db.query('SELECT * FROM autonomy_settings WHERE tenant_id = app_current_tenant()');
   const r = rows[0];
-  if (!r) return { followUpLevel: DEFAULT_LEVEL, paused: false, pausedAt: null, pauseReason: null };
-  return { followUpLevel: r.followup_level, paused: r.paused, pausedAt: r.paused_at ? new Date(r.paused_at) : null, pauseReason: r.pause_reason };
+  if (!r) return { followUpLevel: DEFAULT_LEVEL, intakeLevel: DEFAULT_LEVEL, paused: false, pausedAt: null, pauseReason: null };
+  return { followUpLevel: r.followup_level, intakeLevel: r.intake_level ?? DEFAULT_LEVEL, paused: r.paused, pausedAt: r.paused_at ? new Date(r.paused_at) : null, pauseReason: r.pause_reason };
 }
 
 async function recordDecision(db: Db, tenantId: string, userId: string, summary: string, value: unknown, now: Date) {
@@ -36,6 +36,22 @@ export async function setFollowUpLevel(db: Db, tenantId: string, userId: string,
   const summary = `Nachfassen: „${AUTONOMY_LABELS[before.followUpLevel]}“ → „${AUTONOMY_LABELS[level]}“${reason ? `. Grund: ${reason}` : ''}`;
   await recordDecision(db, tenantId, userId, summary, { from: before.followUpLevel, to: level, reason, at: now.toISOString() }, now);
   await audit(db, tenantId, { actorType: 'user', actorId: userId, action: 'autonomy.level_changed', entityType: 'tenant', entityId: tenantId, explanation: summary });
+}
+
+/** Front Desk: wie viel WERKFLOW gegenüber anfragenden Kunden selbst tun darf. */
+export async function setIntakeLevel(db: Db, tenantId: string, userId: string, level: AutonomyLevel, reason: string | null, now = new Date()): Promise<void> {
+  const user = await loadUserRole(db, userId);
+  assertCan(user.role, 'settings.update');
+  if (!AUTONOMY_LEVELS.includes(level)) throw new Error(`Unbekannte Stufe: ${level}`);
+  const before = await getAutonomy(db);
+  await db.query(
+    `INSERT INTO autonomy_settings (tenant_id, intake_level, updated_at, updated_by) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (tenant_id) DO UPDATE SET intake_level = $2, updated_at = $3, updated_by = $4`,
+    [tenantId, level, now, userId],
+  );
+  const summary = `Anfragen (Front Desk): „${AUTONOMY_LABELS[before.intakeLevel ?? DEFAULT_LEVEL]}“ → „${AUTONOMY_LABELS[level]}“${reason ? `. Grund: ${reason}` : ''}`;
+  await recordDecision(db, tenantId, userId, summary, { area: 'intake', from: before.intakeLevel, to: level, reason, at: now.toISOString() }, now);
+  await audit(db, tenantId, { actorType: 'user', actorId: userId, action: 'autonomy.intake_level_changed', entityType: 'tenant', entityId: tenantId, explanation: summary });
 }
 
 /** Alles anhalten, was nach außen wirkt. Wirkt sofort, auch auf bereits freigegebene Mails. */

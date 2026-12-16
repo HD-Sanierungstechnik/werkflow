@@ -14,6 +14,21 @@ import { normalizeEmail, normalizeMessageId } from '../domain/text.js';
 import { extractQuoteFields, FIELD_LABELS, type QuoteField } from '../domain/documentFields.js';
 import { pdfToText } from '../integrations/pdfText.js';
 import { audit, upsertAttention } from './records.js';
+import { receiveInquiry, type FrontDeskDeps } from './frontDesk.js';
+import { understandInquiry } from '../domain/intake/understand.js';
+import { INTAKE_ID_PATTERN } from '../domain/intake/case.js';
+import { DAY_MS } from '../domain/text.js';
+
+/** Nur frische Mails werden zu Anfragen; der Erstimport (12 Monate) erzeugt keine alten Vorgänge. */
+export const INTAKE_MAX_AGE_DAYS = 14;
+const REQUEST_WORDS = /\b(anfrage|angebot|kostenvoranschlag|termin|reparatur|wartung|bitte|hilfe|defekt|kaputt|undicht|notdienst|könnten sie|können sie|würden sie|benötige|brauche|suche)\b/i;
+
+export interface IngestOptions {
+  now?: Date;
+  /** Front Desk für eingehende Anfragen (Standard: an). */
+  intake?: boolean;
+  intakeDeps?: FrontDeskDeps;
+}
 
 /** Anhang wie vom Postfach geliefert. `content` wird ausgewertet, aber nie gespeichert. */
 export interface IncomingAttachment extends Attachment {
@@ -60,7 +75,7 @@ async function findOrCreateCustomer(db: Db, tenantId: string, email: string, nam
   return rows[0].id;
 }
 
-export async function ingestMessage(db: Db, tenantId: string, input: IncomingMessage): Promise<IngestResult> {
+export async function ingestMessage(db: Db, tenantId: string, input: IncomingMessage, options: IngestOptions = {}): Promise<IngestResult> {
   const externalId = normalizeMessageId(input.externalId);
   const existing = await db.query('SELECT id FROM messages WHERE external_id = $1', [externalId]);
   if (existing.rows[0]) return { messageId: existing.rows[0].id, duplicate: true, outcome: 'duplicate' };
@@ -99,7 +114,7 @@ export async function ingestMessage(db: Db, tenantId: string, input: IncomingMes
   if (input.direction === 'outbound') {
     return { messageId, duplicate: false, ...(await handleOutbound(db, tenantId, messageId, customerId, input)) };
   }
-  return { messageId, duplicate: false, ...(await handleInbound(db, tenantId, messageId, customerId, input, analysis!)) };
+  return { messageId, duplicate: false, ...(await handleInbound(db, tenantId, messageId, customerId, input, analysis!, options)) };
 }
 
 async function customerOfReferencedMessage(db: Db, input: IncomingMessage): Promise<string | null> {
@@ -237,6 +252,7 @@ async function handleInbound(
   customerId: string | null,
   input: IncomingMessage,
   analysis: ReturnType<typeof analyzeReply>,
+  options: IngestOptions = {},
 ) {
   const consequence = consequenceOf(analysis);
   if (analysis.nature === 'auto_reply') return { outcome: 'auto_reply' };
@@ -264,6 +280,16 @@ async function handleInbound(
         WHERE status IN ('draft', 'approved') AND quote_id IN (SELECT id FROM quotes WHERE customer_id = $1)`,
       [customerId, input.sentAt],
     );
+    await db.query(
+      `UPDATE intake_replies SET status = 'cancelled', cancel_reason = 'Kunde hat Kontakt widersprochen'
+        WHERE status IN ('draft', 'approved') AND case_id IN (SELECT id FROM intake_cases WHERE customer_id = $1)`,
+      [customerId],
+    );
+  }
+
+  if (!match.quoteId && match.method === 'none' && analysis.nature === 'human' && options.intake !== false) {
+    const intake = await maybeIntake(db, tenantId, messageId, customerId, input, options);
+    if (intake) return { outcome: intake, replyMatchedQuoteId: null };
   }
 
   if (!match.quoteId) {
@@ -300,5 +326,51 @@ async function handleInbound(
     reasonCodes: [`INTENT_${(analysis.intent ?? analysis.nature).toUpperCase()}`, `MATCH_${match.method.toUpperCase()}`],
     explanation: consequence.summary, details: { messageId, cancelledFollowUps: cancelled, signals: analysis.signals },
   });
-  return { outcome: analysis.intent ?? analysis.nature, replyMatchedQuoteId: quoteId };
+  // Nur über den Absender zugeordnet, keine Antwort im Verlauf, aber erkennbar ein neues Anliegen
+  // (z. B. Heizungsausfall eines Kunden mit offenem Angebot): zusätzlich als Anfrage aufnehmen.
+  let intake: string | null = null;
+  if (match.method === 'sender' && !input.inReplyTo && !(input.references ?? []).length && analysis.nature === 'human' && options.intake !== false) {
+    const u = understandInquiry({ channel: 'email', ref: `message:${messageId}`, subject: input.subject, text: input.bodyText, receivedAt: input.sentAt });
+    if (u.category !== 'other') intake = await maybeIntake(db, tenantId, messageId, customerId, input, options);
+  }
+  return { outcome: intake ?? analysis.intent ?? analysis.nature, replyMatchedQuoteId: quoteId };
+}
+
+/**
+ * Front Desk: Ist diese Mail eine Kundenanfrage? Nur frische, persönliche Mails von außen, keine Rundmails,
+ * keine Antworten in bekannter Korrespondenz. Im Zweifel bleibt es eine normale Nachricht (kein Vorgang).
+ */
+async function maybeIntake(db: Db, tenantId: string, messageId: string, customerId: string | null, input: IncomingMessage, options: IngestOptions): Promise<string | null> {
+  const now = options.now ?? new Date();
+  if (now.getTime() - input.sentAt.getTime() > INTAKE_MAX_AGE_DAYS * DAY_MS) return null;
+  const h = input.headers ?? {};
+  if (h['list-id'] || h['list-unsubscribe'] || /bulk|list|junk/i.test(h['precedence'] ?? '')) return null;
+  const from = normalizeEmail(input.fromAddress);
+  const own = await db.query('SELECT 1 FROM users WHERE lower(email) = $1', [from]);
+  if (own.rows[0]) return null;
+
+  const refs = [input.inReplyTo, ...(input.references ?? [])].filter((x): x is string => !!x).map(normalizeMessageId);
+  let replyToCaseId: string | null = null;
+  for (const r of refs) { const m = INTAKE_ID_PATTERN.exec(r); if (m) { replyToCaseId = m[1]!.toLowerCase(); break; } }
+  if (!replyToCaseId && refs.length) {
+    const known = await db.query(`SELECT 1 FROM messages WHERE external_id = ANY($1) AND direction = 'outbound' LIMIT 1`, [refs]);
+    if (known.rows[0]) return null; // Antwort in laufender Korrespondenz des Betriebs
+  }
+  let relevant = !!replyToCaseId;
+  if (!relevant && customerId) {
+    const open = await db.query(`SELECT 1 FROM intake_cases WHERE customer_id = $1 AND status NOT IN ('converted', 'closed', 'spam') LIMIT 1`, [customerId]);
+    relevant = !!open.rows[0];
+  }
+  if (!relevant) {
+    const u = understandInquiry({ channel: 'email', ref: `message:${messageId}`, subject: input.subject, text: input.bodyText, receivedAt: input.sentAt });
+    relevant = u.category !== 'other' || REQUEST_WORDS.test(`${input.subject}\n${u.problem}`);
+  }
+  if (!relevant) return null;
+  const res = await receiveInquiry(db, tenantId, {
+    channel: 'email', externalId: normalizeMessageId(input.externalId), connectionId: input.sourceConnectionId ?? null, receivedAt: input.sentAt,
+    subject: input.subject, text: input.bodyText, sender: { name: input.counterpartName ?? null, email: from },
+    attachments: (input.attachments ?? []).map((a) => ({ filename: a.filename, mimeType: a.mimeType, content: a.mimeType.startsWith('image/') ? a.content ?? null : null })),
+    messageId, customerId, replyToCaseId,
+  }, options.intakeDeps ?? {}, now);
+  return res.status === 'failed' ? 'intake_failed' : `intake_${res.decision}`;
 }

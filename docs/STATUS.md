@@ -1,10 +1,10 @@
 # Status – was wirklich da ist
 
-Stand: 15.12.2026. Legende: **Geplant** = nicht gebaut. **Implementiert** = Code vorhanden. **Getestet** = automatisierte Tests decken es ab und sind grün. **Produktionsbereit** = mit echten Betrieben und echter Infrastruktur erprobt.
+Stand: 16.12.2026. Legende: **Geplant** = nicht gebaut. **Implementiert** = Code vorhanden. **Getestet** = automatisierte Tests decken es ab und sind grün. **Produktionsbereit** = mit echten Betrieben und echter Infrastruktur erprobt.
 
 **Produktionsbereit ist noch nichts.** Es fehlen echte Postfach-Anbindung, Oberfläche, Anmeldung und Betrieb (Hosting, Backups, Monitoring). Die Geschäftslogik darunter ist gebaut und getestet.
 
-Tests: 180 grün (107 Unit-Tests, 73 Integrationstests gegen echte PostgreSQL 16; davon 12 zusätzlich gegen einen echten IMAP-Server, Dovecot).
+Tests: 233 grün (138 Unit-Tests, 95 Integrationstests gegen echte PostgreSQL 16; davon 12 zusätzlich gegen einen echten IMAP-Server, Dovecot, und 3 gegen den echten HTTP-Server des Front Desk).
 
 **Wichtig:** Alles in „Customer-First“ ist Backend-Logik mit Tests. Es gibt noch keine Oberfläche, die ein Inhaber öffnen kann.
 
@@ -105,3 +105,42 @@ Tests: 180 grün (107 Unit-Tests, 73 Integrationstests gegen echte PostgreSQL 16
 | Microsoft 365, Lexware Office, Gmail | Geplant | |
 
 **Bekannte Grenze:** Der Abruf läuft innerhalb einer Datenbanktransaktion. Für die ersten Betriebe unkritisch, für große Postfächer wird der Abruf in Stapel-Transaktionen aufgeteilt.
+
+## Front Desk (Abschnitt 4, siehe `docs/FRONT_DESK.md`)
+
+| Funktion | Status | Wo |
+|---|---|---|
+| Eingangsspeicher: jede Anfrage zuerst roh gesichert, idempotent je Kanal-ID; Fehler sichtbar im Exception Center, erneute Verarbeitung | Getestet | `services/frontDesk.ts`, `intake_inbox` |
+| E-Mail-Anfragen aus dem verbundenen Postfach (nur frisch, persönlich; keine Rundmails, keine Altmails aus dem Erstimport, keine laufende Korrespondenz) | Getestet | `services/ingestion.ts` |
+| Website-Formular: HTTP-Endpunkt mit Prüfung, Einwilligung, Honeypot, erlaubten Websites, Begrenzung je IP, Fotos (≤ 5, ≤ 8 MB) | Getestet gegen echten HTTP-Server | `http/server.ts`, `services/channels.ts` |
+| Einbettungscode für die Website des Betriebs | Beispiel in `docs/FRONT_DESK.md`; fertiges Widget geplant | |
+| WhatsApp: Webhook mit Signaturprüfung, Nachricht wird Vorgang, erneute Zustellung ohne Dublette | Getestet (Nutzlasten im Meta-Format); nicht gegen Metas Live-System | `integrations/whatsapp.ts` |
+| WhatsApp-Antworten im 24-h-Fenster | Implementiert, gegen Test-Attrappe der Graph-API getestet; Vorlagen außerhalb des Fensters geplant | |
+| Telefon: Telefonnotiz durch Mitarbeiter | Getestet | `recordPhoneNote` |
+| Telefonie (Anrufe, Mailbox, Transkription) | Geplant. Nur Schnittstelle, Voraussetzungen in `docs/FRONT_DESK.md` | `integrations/telephony.ts` |
+| Anfrageverständnis: Name, Kontakt, Adresse, Leistung (11 SHK-Kategorien), Problem, Dringlichkeit, Zeitraum, Heizung/Gerät, Größe, Ort im Gebäude, Fotos/Dokumente – je Angabe Quelle, Konfidenz, Fundstelle | Getestet (regelbasiert, deutsch) | `domain/intake/understand.ts` |
+| Fehlende Angaben je Leistung, Rückfragen (max. 3, Sie/Du, Bekanntes nur als Zusammenfassung, max. 2 Runden, dann Mensch) | Getestet | `domain/intake/questions.ts` |
+| Sicherheitshinweis bei Gasgeruch/Wasseraustritt | Getestet (Text fachlich vor Einsatz durch einen SHK-Meister prüfen lassen) | |
+| Keine Preis-/Terminzusage ohne Freigabe (Erkennung von Beträgen, Daten, Uhrzeiten, Zusagen; bewusste Zusage wird protokolliert) | Getestet | `findCommitments` |
+| Auftragskarte mit Kunde, Kundenakte, offenen Angeboten, früheren Vorgängen, Gedächtnis (jeweils mit Herkunft) | Getestet | `intake_cases` |
+| Priorisierung: Notfall, dringend, normal, unverbindlich, bestehender Kunde – mit Begründung | Getestet | |
+| Keine doppelten Vorgänge (gleicher Inhalt, Nachtrag, erneute Zustellung); mögliche Doppelanfrage nur markiert | Getestet | `domain/intake/case.ts` |
+| Übergabe an Zuständige je Leistung, Benachrichtigung ab Schwelle, Notfälle an alle Inhaber | Getestet | `setRouting`, `notifications` |
+| Benachrichtigung außerhalb von WERKFLOW (SMS, Push, Mail) | Schnittstelle `Notifier` getestet; kein Anbieter angebunden | |
+| Antworten an Kunden je eigener Autonomiestufe (Standard „Nur beobachten“), Pause wirkt, Versand genau einmal | Getestet | `dispatchIntakeReplies` |
+| Fotos mit Aufbewahrungsfrist (365 Tage), Löschen entfernt Inhalt | Getestet (Frist), Löschlauf implementiert | `purgeExpiredIntakeFiles` |
+| Mitarbeiter-Oberfläche bzw. -API über HTTP | Geplant (braucht Anmeldung) | |
+
+## Opportunity Intelligence
+
+| Funktion | Status | Wo |
+|---|---|---|
+| Kriterien: Leistung passt, Einsatzort im Gebiet, Beschreibung ausreichend, Zeitrahmen, Besichtigung nötig, fehlende Angaben | Getestet | `domain/opportunity/qualify.ts` |
+| Transparenter Score (7 Faktoren, jeder Punkt begründet, „nicht bewertbar“ statt geschätzt, keine persönlichen Merkmale) | Getestet | |
+| Erkennung: interessant, fehlende Angaben, unklar, mögliche Dublette, außerhalb des Spektrums, zuerst Rückfrage | Getestet | |
+| Nächster Schritt: Rückfrage, Besichtigung, Prüfung, Angebot, Absage (nur wenn freigegeben, Versand nur nach Freigabe) | Getestet | |
+| Ergebnisse: angenommen/abgelehnt (Inhaber), Angebot versendet/gewonnen/verloren aus den Angebotsdaten, eindeutige Zuordnung, sonst Hinweis | Getestet | `services/opportunity.ts` |
+| Lernen: Zahlen je Leistung als Beobachtung, Vorschläge ab 5 Fällen, wirksam erst nach Bestätigung | Getestet | |
+| Erfolgswahrscheinlichkeiten | Bewusst nicht gebaut | |
+| Dashboard-Daten: Notfälle, Entscheidungen, Top-Chancen mit Begründung, wartet auf Kunden, Freigaben, Vorschläge, fehlerhafte Eingänge, Profil-Lücken; Radar/Briefing zeigen Anfragen | Getestet (Backend) | `getOpportunityDashboard`, `radar.ts` |
+| Dashboard als Web-Oberfläche | Geplant (braucht Anmeldung) | |

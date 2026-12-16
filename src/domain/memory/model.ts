@@ -139,6 +139,8 @@ export const KEY_POLICIES: Record<string, KeyPolicy> = {
   'insight.followup_timing': { layer: 'learning', personalData: false, retentionDays: 2 * YEAR, multiValued: false, requiresConfirmationWhenInferred: false, description: 'Erkenntnis: Nachfass-Zeitpunkte' },
   'insight.followup_step_response': { layer: 'learning', personalData: false, retentionDays: 2 * YEAR, multiValued: false, requiresConfirmationWhenInferred: false, description: 'Erkenntnis: Antwortquote je Schritt' },
   'insight.draft_corrections': { layer: 'learning', personalData: false, retentionDays: 2 * YEAR, multiValued: false, requiresConfirmationWhenInferred: false, description: 'Erkenntnis: Korrekturen an Entwürfen' },
+  'insight.opportunity_outcomes': { layer: 'learning', personalData: false, retentionDays: 2 * YEAR, multiValued: false, requiresConfirmationWhenInferred: false, description: 'Erkenntnis: Ergebnisse von Anfragen je Leistung' },
+  'insight.opportunity_rule': { layer: 'learning', personalData: false, retentionDays: 2 * YEAR, multiValued: true, requiresConfirmationWhenInferred: true, description: 'Vorschlag aus Anfrage-Ergebnissen (Leistung/Gebiet)' },
 };
 
 export function policyFor(key: string): KeyPolicy | null {
