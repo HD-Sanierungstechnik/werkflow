@@ -19,20 +19,23 @@ export type Permission =
   | 'memory.delete'
   | 'memory.export'
   | 'integrations.manage'
-  | 'customers.merge';
+  | 'customers.merge'
+  | 'intake.manage'
+  | 'opportunity.decide';
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: [
     'dashboard.read', 'audit.read', 'followup.approve', 'followup.cancel', 'quote.update_status',
     'settings.update', 'memory.read', 'memory.edit', 'memory.delete', 'memory.export', 'integrations.manage',
-    'customers.merge',
+    'customers.merge', 'intake.manage', 'opportunity.decide',
   ],
   admin: [
     'dashboard.read', 'audit.read', 'followup.approve', 'followup.cancel', 'quote.update_status',
     'settings.update', 'memory.read', 'memory.edit', 'memory.delete', 'integrations.manage',
-    'customers.merge',
+    'customers.merge', 'intake.manage', 'opportunity.decide',
   ],
-  staff: ['dashboard.read', 'followup.approve', 'followup.cancel', 'quote.update_status', 'memory.read'],
+  // Mitarbeiter bearbeiten Anfragen; annehmen/ablehnen entscheidet der Inhaber bzw. Admin.
+  staff: ['dashboard.read', 'followup.approve', 'followup.cancel', 'quote.update_status', 'memory.read', 'intake.manage'],
   viewer: ['dashboard.read'],
 };
 

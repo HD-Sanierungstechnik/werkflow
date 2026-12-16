@@ -19,7 +19,9 @@ export type OpportunityKind =
   | 'AGREED_CALLBACK_DUE'
   | 'MAINTENANCE_DUE'
   | 'TASK_OVERDUE'
-  | 'QUOTE_NEEDS_REVIEW';
+  | 'QUOTE_NEEDS_REVIEW'
+  | 'NEW_INQUIRY'
+  | 'INQUIRY_DECISION';
 
 export interface Opportunity {
   key: string; // stabil, z. B. für "erledigt"-Markierung oder Aufgabe aus dem Radar
@@ -27,7 +29,7 @@ export interface Opportunity {
   title: string;
   description: string;
   customer: { id: string; name: string | null; email: string | null } | null;
-  entity: { type: 'quote' | 'follow_up' | 'message' | 'task' | 'memory_record'; id: string };
+  entity: { type: 'quote' | 'follow_up' | 'message' | 'task' | 'memory_record' | 'intake_case'; id: string };
   source: string; // woher die Information stammt
   at: Date; // Zeitpunkt des zugrunde liegenden Ereignisses
   /** 3 = heute erledigen, 2 = diese Woche, 1 = im Blick behalten */
@@ -58,6 +60,7 @@ export async function scanOpportunities(db: Db, now = new Date()): Promise<Oppor
          FROM messages m
         WHERE m.customer_id IS NOT NULL
           AND NOT (m.direction = 'inbound' AND coalesce(m.analysis->>'nature', 'human') <> 'human')
+          AND NOT EXISTS (SELECT 1 FROM intake_case_messages cm WHERE cm.message_id = m.id)
         ORDER BY m.customer_id, m.sent_at DESC
      )
      SELECT l.id, l.subject, l.sent_at, l.analysis, l.customer_id, c.name AS customer_name, c.email AS customer_email,
@@ -220,6 +223,26 @@ export async function scanOpportunities(db: Db, now = new Date()): Promise<Oppor
       key: `task:${r.id}`, kind: 'TASK_OVERDUE', title: r.title, description: `Fällig seit ${new Date(r.due_at).toLocaleDateString('de-DE')}.`,
       customer: cust(r), entity: { type: 'task', id: r.id }, source: TASK_SOURCE[r.source] ?? r.source, at: new Date(r.due_at),
       relevance: 3, confidence: 1, confidenceBasis: 'Von Ihnen angelegte Aufgabe.', recommendedAction: 'Erledigen oder neu terminieren.', value: null,
+    });
+  }
+
+  // 8. Anfragen aus dem Front Desk (Auftragskarten). Notfall/dringend = heute; Entscheidung nötig = heute.
+  const inquiries = await db.query(
+    `SELECT c.*, cu.name AS customer_name, cu.email AS customer_email FROM intake_cases c LEFT JOIN customers cu ON cu.id = c.customer_id
+      WHERE c.status IN ('new', 'ready', 'in_progress') AND c.decision IS NULL`,
+  );
+  for (const r of inquiries.rows) {
+    const q = r.qualification ?? {};
+    const decision = (q.flags ?? []).some((f: string) => f === 'out_of_scope' || f === 'possible_duplicate');
+    const hot = r.priority === 'emergency' || r.priority === 'urgent';
+    out.push({
+      key: `inquiry:${r.id}`, kind: decision ? 'INQUIRY_DECISION' : 'NEW_INQUIRY',
+      title: `${r.priority === 'emergency' ? 'NOTFALL: ' : r.priority === 'urgent' ? 'Dringend: ' : ''}${r.title} (${r.reference})`,
+      description: [q.priorityExplanation, q.nextStepReason].filter(Boolean).join(' '),
+      customer: cust(r), entity: { type: 'intake_case', id: r.id }, source: `Front Desk (${r.channel})`, at: new Date(r.first_received_at),
+      relevance: hot || decision ? 3 : 2, confidence: 1, confidenceBasis: 'Eingegangene Anfrage; Bewertung nach festen, einsehbaren Kriterien.',
+      recommendedAction: q.nextStep ? `Nächster Schritt: ${({ ask_clarification: 'Rückfrage stellen', prepare_site_visit: 'Besichtigung vorbereiten', review: 'Prüfen', prepare_quote: 'Angebot vorbereiten', decline_politely: 'Freundlich absagen' } as Record<string, string>)[q.nextStep] ?? q.nextStep}.` : 'Anfrage prüfen.',
+      value: null,
     });
   }
 

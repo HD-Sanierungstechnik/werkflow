@@ -33,6 +33,8 @@ export function atLeast(level: AutonomyLevel, required: AutonomyLevel): boolean 
 
 export interface AutonomyState {
   followUpLevel: AutonomyLevel;
+  /** Front Desk. Fehlt bei älteren Aufrufern → „Nur beobachten“. */
+  intakeLevel?: AutonomyLevel;
   paused: boolean;
   pausedAt: Date | null;
   pauseReason: string | null;
@@ -52,4 +54,27 @@ export function followUpPermission(state: AutonomyState): FollowUpPermission {
 
 export function maySendNow(state: AutonomyState): boolean {
   return !state.paused && atLeast(state.followUpLevel, 'execute_after_approval');
+}
+
+/**
+ * Front Desk (Antworten an anfragende Kunden), eigene Stufe `intakeLevel`:
+ *  observe / analyze / suggest  Auftragskarte, Priorität, Übergabe – keine Texte an Kunden.
+ *  prepare                      zusätzlich Rückfrage-/Bestätigungsentwürfe. Versand durch Mitarbeiter.
+ *  execute_after_approval       Entwürfe werden nach Freigabe von WERKFLOW versendet.
+ *  autonomous                   Rückfragen, Eingangsbestätigungen und Sicherheitshinweise ohne Freigabe,
+ *                               nur wenn der Text keine Preis- oder Terminzusage enthält und nicht pausiert ist.
+ * Absagen werden nie ohne Freigabe versendet.
+ */
+export type IntakePermission = 'none' | 'draft' | 'draft_and_send_after_approval' | 'auto_send';
+
+export function intakePermission(state: AutonomyState): IntakePermission {
+  const l = state.intakeLevel ?? DEFAULT_LEVEL;
+  if (!atLeast(l, 'prepare')) return 'none';
+  if (!atLeast(l, 'execute_after_approval')) return 'draft';
+  if (l === 'autonomous' && !state.paused) return 'auto_send';
+  return 'draft_and_send_after_approval';
+}
+
+export function mayDispatchIntakeReplies(state: AutonomyState): boolean {
+  return !state.paused && atLeast(state.intakeLevel ?? DEFAULT_LEVEL, 'execute_after_approval');
 }

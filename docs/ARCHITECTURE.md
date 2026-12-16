@@ -70,6 +70,16 @@ Aktivitätsprotokoll (append-only) ◄── jede Entscheidung mit Gründen
 - **Fehler:** `auth` → „Anmeldung erneuern“ sofort; `unreachable` → stilles Wiederholen, Hinweis ab dem 3. Fehlschlag; `permission`/`protocol` → Hinweis. Alle Hinweise landen über `attention_items` im Exception Center und werden nach erfolgreichem Abruf automatisch erledigt.
 - **Konflikte beim Import:** Ein Feld wird aus der Quelle nur übernommen, wenn WERKFLOW noch den zuletzt importierten Wert hat. Sonst Konflikt zur Entscheidung.
 
+## Front Desk und Opportunity Intelligence
+
+- **Eingangsspeicher vor Verarbeitung** (`intake_inbox`, eindeutig je Kanal-ID): Erst sichern, dann verstehen. Öffentliche Kanäle schreiben den Eingang in einer eigenen Transaktion fest; die Verarbeitung läuft in einem SAVEPOINT. Scheitert sie, bleibt der Eingang „failed“, erscheint im Exception Center und lässt sich erneut verarbeiten.
+- **Auftragskarte** (`intake_cases`): Jede Angabe als `{ value, source, confidence, evidence }`; Quellen: Formularfeld, Kundenaussage, Absender, Kundenakte, Mitarbeiter, Gedächtnis. Mitarbeiter-Korrekturen werden von automatischer Erkennung nie überschrieben.
+- **Dubletten:** gleicher Inhalt in 24 h → verknüpfen; gleicher Kunde + gleiches Anliegen + offen in 7 Tagen → anhängen; gleiche Adresse + Leistung bei anderem Absender → nur markieren (Mensch entscheidet).
+- **Kanäle:** E-Mail über die bestehende Postfach-Synchronisation (`ingestion.ts` → `maybeIntake`, nur frische, persönliche Mails); Website-Formular und WhatsApp über `src/http/server.ts`; Telefon als Telefonnotiz, echte Telefonie nur als Schnittstelle (`integrations/telephony.ts`).
+- **Öffentliche Eingänge ohne Mandant:** `app_resolve_intake_route` (SECURITY DEFINER) löst nur Routing-Schlüssel aktiver Formular-/WhatsApp-Verbindungen auf. Formularschlüssel liegen nur als SHA-256-Hash vor.
+- **Antworten** (`intake_replies`) mit eigener Autonomiestufe `intake_level` (Standard „Nur beobachten“), Zusagen-Schutz `findCommitments` und Versand genau einmal wie im Outbox-Muster.
+- **Opportunity-Score** (`domain/opportunity/qualify.ts`): 7 feste Faktoren mit Punkten und Begründung; unbekannt = 0 Punkte und „nicht bewertbar“. Keine Erfolgswahrscheinlichkeit. Lernen zählt nur echte Ergebnisse und erzeugt Vorschläge, die erst nach Bestätigung das Profil ändern.
+
 ## Entscheidungen
 
 1. **TypeScript + PostgreSQL, kein ORM.** Ein Stack für Backend und späteres Web-Frontend. Row-Level-Security und Constraints sind die zentralen Sicherheitsgarantien und sollen im SQL sichtbar bleiben.
@@ -86,6 +96,10 @@ Aktivitätsprotokoll (append-only) ◄── jede Entscheidung mit Gründen
 
 11. **Zusammenführen nur durch Menschen.** Harte Kennungen (E-Mail, Kundennummer derselben Quelle) verknüpfen automatisch, alles andere wird vorgeschlagen. Gleicher Name allein erzeugt nicht einmal einen Vorschlag.
 12. **PDF lesen ja, OCR noch nicht.** Angebote aus Fachsoftware haben eine Textebene. OCR lohnt erst, wenn Pilotbetriebe nennenswert gescannte Angebote verschicken.
+
+13. **Front Desk regelbasiert, ohne Sprachmodell.** Rückfragen sind feste, geprüfte Bausteine je Leistung; so kann kein Text eine Preis- oder Terminzusage erfinden. Die KI-Gesprächsführung aus AI Front Desk wurde bewusst nicht übernommen, wohl aber WhatsApp-Webhook, Signaturprüfung, Telefonnummern-Normalisierung und die Telefon-Schnittstelle.
+14. **Score = Passung und Bearbeitungsreife, nicht Erfolgsaussicht.** Persönliche Merkmale, Wohngegend oder vermutete Zahlungsfähigkeit werden nicht erhoben. Historische Quoten erscheinen nur als Vergangenheit ab 5 entschiedenen Fällen.
+15. **Mitarbeiter-HTTP-API erst mit Anmeldung.** Vorgänge und Dashboard sind Service-Funktionen; ohne Login über HTTP wären Kundendaten offen.
 
 ## Nächste Schritte (Vorschlag)
 

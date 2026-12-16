@@ -101,7 +101,7 @@ CREATE TABLE intake_replies (
   id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id            uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   case_id              uuid NOT NULL REFERENCES intake_cases(id) ON DELETE CASCADE,
-  kind                 text NOT NULL CHECK (kind IN ('clarification', 'acknowledgement', 'safety')),
+  kind                 text NOT NULL CHECK (kind IN ('clarification', 'acknowledgement', 'safety', 'decline')),
   channel              text NOT NULL CHECK (channel IN ('email', 'whatsapp', 'manual')),
   to_address           text,
   subject              text NOT NULL,
@@ -175,3 +175,54 @@ LANGUAGE sql SECURITY DEFINER SET search_path = public STABLE AS $$
 $$;
 REVOKE ALL ON FUNCTION app_resolve_intake_route(text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app_resolve_intake_route(text, text) TO werkflow_app;
+
+-- ---------------------------------------------------------------- OPPORTUNITY INTELLIGENCE
+-- Profil des Betriebs für die Qualifizierung. NULL = nicht hinterlegt (dann wird nicht bewertet, nicht geraten).
+CREATE TABLE opportunity_profile (
+  tenant_id                uuid PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+  offered_categories       text[],
+  service_postal_prefixes  text[],
+  decline_drafts_allowed   boolean NOT NULL DEFAULT false,
+  updated_by               uuid REFERENCES users(id),
+  updated_at               timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE intake_cases ADD COLUMN qualification jsonb;
+ALTER TABLE intake_cases ADD COLUMN score int;
+ALTER TABLE intake_cases ADD COLUMN next_step text;
+ALTER TABLE intake_cases ADD COLUMN rank_key int NOT NULL DEFAULT 0;
+ALTER TABLE intake_cases ADD COLUMN related_case_ids uuid[] NOT NULL DEFAULT '{}';
+ALTER TABLE intake_cases ADD COLUMN possible_duplicate_of uuid REFERENCES intake_cases(id) ON DELETE SET NULL;
+ALTER TABLE intake_cases ADD COLUMN quote_id uuid REFERENCES quotes(id) ON DELETE SET NULL;
+ALTER TABLE intake_cases ADD COLUMN decision text CHECK (decision IN ('accepted', 'rejected'));
+
+-- Tatsächliche Ergebnisse je Vorgang. Ein Ergebnis je Art und Vorgang (idempotent).
+CREATE TABLE opportunity_outcomes (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id   uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  case_id     uuid NOT NULL REFERENCES intake_cases(id) ON DELETE CASCADE,
+  outcome     text NOT NULL CHECK (outcome IN ('accepted', 'rejected', 'quote_sent', 'won', 'lost')),
+  source      text NOT NULL CHECK (source IN ('user', 'quote_record')),
+  recorded_by uuid REFERENCES users(id),
+  -- Kriterien zum Zeitpunkt des Ergebnisses (für spätere Auswertung, unabhängig von späteren Profiländerungen).
+  criteria    jsonb NOT NULL DEFAULT '{}',
+  note        text,
+  at          timestamptz NOT NULL,
+  UNIQUE (case_id, outcome)
+);
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['opportunity_profile', 'opportunity_outcomes'] LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format(
+      'CREATE POLICY tenant_isolation ON %I USING (tenant_id = app_current_tenant()) WITH CHECK (tenant_id = app_current_tenant())', t);
+  END LOOP;
+END $$;
+GRANT SELECT, INSERT, UPDATE, DELETE ON opportunity_profile, opportunity_outcomes TO werkflow_app;
+
+ALTER TABLE integration_credentials DROP CONSTRAINT integration_credentials_provider_check;
+ALTER TABLE integration_credentials ADD CONSTRAINT integration_credentials_provider_check
+  CHECK (provider IN ('gmail', 'microsoft365', 'imap', 'whatsapp'));

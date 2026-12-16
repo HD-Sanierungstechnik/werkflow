@@ -22,6 +22,11 @@ export const EXCEPTION_KINDS: Record<string, { title: string; action: string }> 
   IMPORT_INCOMPLETE: { title: 'Importierte Angebote unvollständig', action: 'Angaben ergänzen oder Export prüfen' },
   IMPORT_ROWS_REJECTED: { title: 'Zeilen beim Import übersprungen', action: 'Datei prüfen und erneut importieren' },
   SYNC_CONFLICT: { title: 'Widersprüchliche Änderung', action: 'Gültigen Wert wählen' },
+  INTAKE_PROCESSING_FAILED: { title: 'Anfrage nicht verarbeitet (gesichert)', action: 'Erneut verarbeiten oder Vorgang von Hand anlegen' },
+  INTAKE_REPLY_FAILED: { title: 'Antwort an Kunden nicht gesendet', action: 'Versandweg prüfen oder Kunden anrufen' },
+  NOTIFICATION_FAILED: { title: 'Benachrichtigung nicht zugestellt', action: 'Benachrichtigungsweg prüfen' },
+  INTAKE_POSSIBLE_DUPLICATE: { title: 'Mögliche Doppelanfrage', action: 'Prüfen, ob es dieselbe Anfrage ist' },
+  QUOTE_CASE_AMBIGUOUS: { title: 'Angebot passt zu mehreren Anfragen', action: 'Angebot der richtigen Anfrage zuordnen' },
 };
 
 export async function listExceptions(db: Db, userId: string) {

@@ -87,8 +87,8 @@ const CATEGORY_RULES: Array<[IntakeCategory, RegExp]> = [
   ['blockage', /\b(verstopf|abfluss (ist )?(zu|dicht)|läuft nicht ab|rohrreinigung)/i],
   ['heating_maintenance', /\b(wartung|heizungscheck|jahresinspektion|inspektion der (heizung|therme)|abgasmessung)/i],
   ['heat_pump', /\bw(ä|ae)rmepumpe/i],
-  ['heating_replacement', /\b(neue heizung|heizung(s)?(tausch|erneuerung|modernisierung)|heizung (austauschen|erneuern|tauschen)|ölheizung ersetzen|gasheizung ersetzen)/i],
-  ['bathroom_renovation', /\b(badsanierung|bad (sanieren|renovieren|umbauen|modernisieren)|badumbau|neues bad|barrierefreies bad|bodengleiche dusche)/i],
+  ['heating_replacement', /\b(neue heizung|heizung(s)?(tausch|erneuerung|modernisierung)|(öl|gas)?heizung\b[^.\n]{0,30}\b(austauschen|erneuern|tauschen|ersetzen|modernisieren))/i],
+  ['bathroom_renovation', /\b(badsanierung|badrenovierung|badumbau|neues bad|barrierefreies bad|bodengleiche dusche)|\b(bad|badezimmer)\b[^.\n]{0,30}\b(sanier|renovier|umbau|umbauen|modernisier|erneuer)/i],
   ['sanitary_repair', /\b(wasserhahn|armatur|spülkasten|toilette|wc|siphon|dusche|waschbecken)\b[^.\n]{0,40}\b(defekt|kaputt|tropft|undicht|läuft|wechseln|tauschen)/i],
 ];
 
@@ -122,7 +122,7 @@ const LOCATION_IN_BUILDING = /\b(küche|bad(ezimmer)?|gäste-?wc|wc|toilette|kel
 
 const PHONE = /(?:\+49|0049|\b0)[\s/-]?\(?\d{2,5}\)?(?:[\s/-]?\d){5,12}\b/;
 const EMAIL = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
-const STREET = /\b([A-ZÄÖÜ][a-zäöüß-]+(?:[ -][A-ZÄÖÜ]?[a-zäöüß-]+)*?(?:straße|strasse|str\.|weg|allee|platz|gasse|ring|damm|ufer|steig|pfad|chaussee|markt)|(?:Am|An der|Auf dem|Im|In der|Zum|Zur) [A-ZÄÖÜ][a-zäöüß-]+)\s+(\d{1,4}\s?[a-zA-Z]?)\b/;
+const STREET = /\b([A-ZÄÖÜ][a-zäöüß-]+(?:[ -][A-ZÄÖÜ][a-zäöüß-]+)*?(?:straße|strasse|str\.|weg|allee|platz|gasse|ring|damm|ufer|steig|pfad|chaussee|markt)|(?:Am|An der|Auf dem|Im|In der|Zum|Zur) [A-ZÄÖÜ][a-zäöüß-]+)\s+(\d{1,4}\s?[a-zA-Z]?)\b/;
 const POSTAL_CITY = /\b(\d{5})\s+([A-ZÄÖÜ][a-zäöüß-]+(?:[ -](?:am|an der|im|ob der|bei)?\s?[A-ZÄÖÜ][a-zäöüß-]+)?)/;
 const CLOSING = /^(mit )?(freundlichen|besten|lieben|herzlichen|viele|beste|liebe)? ?(grüßen|grüße|gruß)|^mfg|^lg|^vg|^danke( und gruß)?/i;
 

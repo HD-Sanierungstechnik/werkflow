@@ -22,6 +22,7 @@ export interface ImapSettings {
 
 const HEADER_KEYS = ['auto-submitted', 'x-autoreply', 'x-autorespond', 'x-auto-response-suppress', 'precedence', 'list-id', 'list-unsubscribe'];
 const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 export function classifyImapError(err: unknown): ConnectorError {
   if (err instanceof ConnectorError) return err;
@@ -64,8 +65,11 @@ export function toIncoming(parsed: ParsedMail, direction: 'inbound' | 'outbound'
     attachments: parsed.attachments.map((att) => ({
       filename: att.filename ?? 'anhang',
       mimeType: att.contentType,
-      // Inhalt nur für PDFs (Angebotsdaten); wird nach der Auswertung verworfen, nicht gespeichert.
-      ...(att.contentType === 'application/pdf' && att.size <= MAX_ATTACHMENT_BYTES ? { content: new Uint8Array(att.content) } : {}),
+      // Inhalt nur für PDFs (Angebotsdaten, danach verworfen) und Fotos eingehender Anfragen
+      // (Front Desk, mit Aufbewahrungsfrist in intake_files).
+      ...((att.contentType === 'application/pdf' && att.size <= MAX_ATTACHMENT_BYTES)
+        || (direction === 'inbound' && att.contentType.startsWith('image/') && att.size <= MAX_IMAGE_BYTES)
+        ? { content: new Uint8Array(att.content) } : {}),
     })),
   };
 }

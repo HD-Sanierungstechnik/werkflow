@@ -10,6 +10,8 @@ WERKFLOW ist der digitale Mitarbeiter eines Handwerksbetriebs: Er übernimmt wie
 
 **WERKFLOW REVENUE – The Autonomous Order Recovery System.** Offene Angebote erkennen, im richtigen Moment und mit vollem Kontext nachfassen, Antworten verstehen, nichts doppelt und nichts Unangemessenes senden.
 
+Dazu **WERKFLOW FRONT DESK** (Anfrageaufnahme über E-Mail, Website-Formular, WhatsApp, Telefonnotiz) und **OPPORTUNITY INTELLIGENCE** (erklärbare Qualifizierung, siehe `docs/FRONT_DESK.md`). Keine Preis- oder Terminzusage an Kunden ohne menschliche Freigabe (`findCommitments`). Der Opportunity-Score enthält nie persönliche Merkmale oder Erfolgswahrscheinlichkeiten.
+
 Darunter liegt **WERKFLOW CORE** mit Mandanten, Rechten, Aktivitätsprotokoll und dem **Persistent Business Memory**, auf dem später alle fünf Agenten aufbauen (Customer, Revenue, Content, Reputation, Intelligence).
 
 Weitere Agenten erst, wenn Revenue bei echten Betrieben nachweislich funktioniert.
@@ -41,11 +43,13 @@ Weitere Agenten erst, wenn Revenue bei echten Betrieben nachweislich funktionier
   - `src/db/` Pool, `withTenant`, Migrationen (`migrations/*.sql`)
   - `src/services/` Abläufe mit Datenbank: Aufnahme, Revenue-Zyklus, Versand, Gedächtnis
   - `src/integrations/` Schnittstellen zu externen Diensten
+  - `src/http/` öffentliche HTTP-Eingänge (ohne Anmeldung; Mitarbeiter-API erst mit Login)
   - `tests/unit/` ohne Datenbank, `tests/db/` gegen echte PostgreSQL
 - **Befehle:**
   - `npm run typecheck`
   - `npm test` (alle Tests; DB-Tests brauchen `TEST_DATABASE_URL`, Standard: lokaler Socket, Datenbank `werkflow_test`)
   - `npm run db:migrate` (mit `DATABASE_URL`)
+  - `npm run start:intake` startet die öffentlichen Front-Desk-Eingänge (Formular, WhatsApp-Webhook)
   - `sudo scripts/test-imap-server.sh` startet einen echten Dovecot-IMAP-Server für `tests/db/connect.test.ts` (Port 1143). Ohne ihn schlagen diese Tests fehl, statt still übersprungen zu werden.
 - **Datenbank-Tests** bauen das Schema pro Datei neu auf. Sie laufen nicht parallel.
 
