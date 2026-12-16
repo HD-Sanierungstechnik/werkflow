@@ -22,7 +22,7 @@ export interface Message {
   id: Id;
   tenantId: TenantId;
   direction: 'inbound' | 'outbound';
-  channel: 'email';
+  channel: 'email' | 'web_form' | 'whatsapp' | 'phone_note';
   /** RFC-5322 Message-ID ohne spitze Klammern, eindeutig pro Mandant. */
   externalId: string;
   inReplyTo: string | null;

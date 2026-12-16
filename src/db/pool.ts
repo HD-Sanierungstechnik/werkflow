@@ -48,3 +48,23 @@ export async function listTenantIds(pool: pg.Pool): Promise<string[]> {
     client.release();
   }
 }
+
+/**
+ * Für öffentliche Eingänge (Website-Formular, WhatsApp): Routing-Schlüssel → Mandant + Verbindung.
+ * Ohne RLS-Umgehung; die SECURITY-DEFINER-Funktion gibt nur aktive Verbindungen der zwei Kanalarten preis.
+ */
+export async function resolveIntakeRoute(pool: pg.Pool, kind: 'web_form' | 'whatsapp', routingKey: string): Promise<{ tenantId: string; connectionId: string } | null> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SET LOCAL ROLE werkflow_app');
+    const { rows } = await client.query('SELECT tenant_id, connection_id FROM app_resolve_intake_route($1, $2)', [kind, routingKey]);
+    await client.query('COMMIT');
+    return rows[0] ? { tenantId: rows[0].tenant_id, connectionId: rows[0].connection_id } : null;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
+  }
+}
