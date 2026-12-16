@@ -13,7 +13,9 @@
     "test:unit": "vitest run tests/unit",
     "test:db": "vitest run tests/db",
     "db:migrate": "tsx src/db/migrate.ts",
-    "start:intake": "tsx src/http/main.ts"
+    "start:intake": "tsx src/http/main.ts",
+    "start": "tsx src/http/main.ts",
+    "account": "tsx src/cli/account.ts"
   },
   "dependencies": {
     "imapflow": "^2.15.0",

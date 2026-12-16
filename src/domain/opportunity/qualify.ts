@@ -269,10 +269,10 @@ export function qualify(i: QualificationInput): Qualification {
     `Beschreibung: ${{ sufficient: 'ausreichend', partial: 'knapp', insufficient: 'unzureichend' }[description]} (Regel: Umfang, Fotos, erkannte Leistung)`,
   ];
 
-  const top = factors.filter((f) => f.points > 0).sort((a, b) => b.points - a.points).slice(0, 2).map((f) => f.label.toLowerCase());
+  const top = factors.filter((f) => f.points > 0).sort((a, b) => b.points - a.points).slice(0, 2).map((f) => f.label);
   const priorityExplanation = i.priority === 'emergency' ? 'Steht ganz oben, weil ein Notfall gemeldet wurde.'
     : i.priority === 'urgent' ? 'Steht weit oben, weil der Kunde dringend Hilfe braucht.'
-    : promising ? `Vorne, weil ${top.join(' und ')}.`
+    : promising ? `Weit vorne. Stärken: ${top.join(', ')}.`
     : outOfScope ? 'Hinten, weil die Anfrage nicht zu Ihrem hinterlegten Leistungsspektrum bzw. Gebiet passt.'
     : clarifyFirst ? 'Wartet auf Angaben, bevor sie sich bewerten lässt.'
     : `Score ${score} von ${maxAssessable} bewertbaren Punkten.`;

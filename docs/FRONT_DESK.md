@@ -24,7 +24,7 @@ Scheitert ein Schritt, bleibt der Eingang gesichert und erscheint im Exception C
 Läuft über die bestehende Postfach-Synchronisation (IMAP). Zum Vorgang wird nur, was eine frische (≤ 14 Tage), persönliche Mail von außen ist und nach einer Anfrage aussieht. Rundmails, Altmails aus dem Erstimport und Antworten in laufender Korrespondenz bleiben normale Nachrichten. Fotos (≤ 10 MB) werden mit Aufbewahrungsfrist übernommen. Antworten des Kunden auf eine Rückfrage werden über die Message-ID dem Vorgang zugeordnet.
 
 ### Website-Formular
-Einrichten: `createWebForm(db, tenantId, userId, 'Website', { allowedOrigins: ['https://www.ihr-betrieb.de'], requireConsent: true })` liefert einen öffentlichen Schlüssel. Endpunkt: `POST /v1/intake/forms/<schlüssel>` (`npm run start:intake`).
+Einrichten: `createWebForm(db, tenantId, userId, 'Website', { allowedOrigins: ['https://www.ihr-betrieb.de'], requireConsent: true })` liefert einen öffentlichen Schlüssel. Endpunkt: `POST /v1/intake/forms/<schlüssel>` (`npm start`).
 
 Felder: `name`, `email`, `phone` (mindestens eines von beiden), `street`, `postal_code`, `city`, `service` (eine der Kategorien, z. B. `bathroom_renovation`), `timeframe`, `message` (Pflicht), `consent` (Pflicht, wenn eingestellt), `submission_id` (empfohlen, verhindert Doppelungen bei Doppelklick), `files` (JSON: `[{ filename, mimeType, dataBase64 }]`, max. 5 Dateien, je 8 MB, JPEG/PNG/HEIC/WebP/PDF). Das versteckte Feld `website` muss leer bleiben (Schutz gegen Bots).
 
@@ -119,3 +119,7 @@ await setIntakeLevel(db, tenantId, ownerId, 'prepare', 'Rückfragen als Entwürf
 ```
 
 Regelmäßig (Scheduler noch geplant): `dispatchIntakeReplies`, `syncQuoteOutcomes`, `learnFromOutcomes`, `purgeExpiredIntakeFiles`, `retryFailedIntake`.
+
+## Oberfläche für Mitarbeiter
+
+Nach der Anmeldung (`/anmelden`) zeigt **Heute** Notfälle, offene Entscheidungen und wartende Entwürfe. **Anfragen & Chancen** (`/chancen`) ordnet alle offenen Vorgänge: Sofort, Ihre Entscheidung, Antworten zur Freigabe, Beste Chancen, Wartet auf den Kunden. Die **Auftragskarte** (`/anfragen/<id>`) zeigt Anliegen, Angaben mit Quelle, jeden Bewertungspunkt mit Begründung, den nächsten Schritt und den Verlauf. Dort werden Entwürfe bearbeitet und freigegeben (eine Preis- oder Terminangabe braucht ein ausdrückliches Häkchen) und Anfragen angenommen oder abgelehnt (nur Inhaber und Verwaltung). Freigegebene Antworten gehen beim nächsten Versandlauf raus und werden davor noch einmal geprüft.

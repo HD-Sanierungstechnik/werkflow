@@ -2,11 +2,11 @@
 
 Stand: 16.12.2026. Legende: **Geplant** = nicht gebaut. **Implementiert** = Code vorhanden. **Getestet** = automatisierte Tests decken es ab und sind grün. **Produktionsbereit** = mit echten Betrieben und echter Infrastruktur erprobt.
 
-**Produktionsbereit ist noch nichts.** Es fehlen echte Postfach-Anbindung, Oberfläche, Anmeldung und Betrieb (Hosting, Backups, Monitoring). Die Geschäftslogik darunter ist gebaut und getestet.
+**Produktionsbereit ist noch nichts.** Es fehlen Betrieb (Hosting mit HTTPS, Backups, Monitoring), ein Zeitplan-Worker für Synchronisation und Versand sowie Erprobung mit echten Betrieben. Anmeldung und eine erste Oberfläche (Heute, Anfragen & Chancen, Auftragskarte, Konto) sind gebaut und getestet.
 
-Tests: 233 grün (138 Unit-Tests, 95 Integrationstests gegen echte PostgreSQL 16; davon 12 zusätzlich gegen einen echten IMAP-Server, Dovecot, und 3 gegen den echten HTTP-Server des Front Desk).
+Tests: 243 grün (138 Unit-Tests, 105 Integrationstests gegen echte PostgreSQL 16; davon 12 zusätzlich gegen einen echten IMAP-Server, Dovecot, und 8 gegen den echten HTTP-Server mit Anmeldung und Oberfläche). Oberfläche zusätzlich in Chromium geprüft (keine CSP-Verstöße, Desktop und Handy).
 
-**Wichtig:** Alles in „Customer-First“ ist Backend-Logik mit Tests. Es gibt noch keine Oberfläche, die ein Inhaber öffnen kann.
+**Wichtig:** Die Oberfläche zeigt bisher Heute, Anfragen & Chancen, die Auftragskarte und das Konto. Kunden-Zeitachse, Angebote, Gedächtnis und Einstellungen sind getestete Backend-Logik ohne eigene Seite.
 
 ## WERKFLOW REVENUE
 
@@ -47,9 +47,13 @@ Tests: 233 grün (138 Unit-Tests, 95 Integrationstests gegen echte PostgreSQL 16
 | Aktivitätsprotokoll, append-only auf DB-Ebene | Getestet |
 | Verschlüsselung von Zugangsdaten (AES-256-GCM, Schlüsselrotation, an Mandant gebunden) | Getestet (Tabelle vorhanden, noch von keiner Integration genutzt) |
 | Tarife/Entitlements getrennt von Preisen | Implementiert |
-| Anmeldung (Login, Passwort-Reset, 2FA) | Geplant (externer Anbieter empfohlen) |
+| Anmeldung: eigene Konten (scrypt), Sitzungen in PostgreSQL (Token nur als Hash, 14 Tage), CSRF-Token, Versuchslimit je IP und Konto, Einladungslink (72 h, einmalig), Passwort ändern, Konto sperren | Getestet (`services/auth.ts`, `tests/db/auth.test.ts`) |
+| Anmeldung ohne RLS-Umgehung: Mandant aus Sitzung/Einladung nur über eng begrenzte SECURITY-DEFINER-Funktionen | Getestet (Migration 005) |
+| Betrieb anlegen und Inhaber einladen (Betreiber-Befehl `npm run account`) | Implementiert |
+| Passwort vergessen (Reset per Mail), Zwei-Faktor-Anmeldung | Geplant (bis dahin: neuer Einladungslink durch Inhaber oder Betreiber) |
 | Onboarding-Assistent | Geplant |
-| Web-Oberfläche mit 5 Bereichen (Heute · Angebote · Kunden · Nachrichten · Einstellungen), siehe `docs/ROADMAP.md` | Geplant (Backend für Heute, Radar, Kunden-Zeitachse, Erfolgskonto vorhanden) |
+| Web-Oberfläche: Heute, Anfragen & Chancen, Auftragskarte (Bewertung mit Quellen, Freigabe mit Zusage-Bestätigung, Annehmen/Ablehnen, Status, Verlauf), Konto (Passwort, Einladen). Server-gerendert, ohne JavaScript, strenge CSP | Getestet (echter HTTP-Server; im Browser mit Chromium geprüft) |
+| Weitere Bereiche der Oberfläche (Angebote, Kunden, Nachrichten, Gedächtnis, Einstellungen, Onboarding) | Geplant (Backend vorhanden) |
 | Abrechnung (z. B. Stripe) | Geplant |
 | Hosting in der EU, Backups, Monitoring | Geplant |
 
@@ -129,7 +133,9 @@ Tests: 233 grün (138 Unit-Tests, 95 Integrationstests gegen echte PostgreSQL 16
 | Benachrichtigung außerhalb von WERKFLOW (SMS, Push, Mail) | Schnittstelle `Notifier` getestet; kein Anbieter angebunden | |
 | Antworten an Kunden je eigener Autonomiestufe (Standard „Nur beobachten“), Pause wirkt, Versand genau einmal | Getestet | `dispatchIntakeReplies` |
 | Fotos mit Aufbewahrungsfrist (365 Tage), Löschen entfernt Inhalt | Getestet (Frist), Löschlauf implementiert | `purgeExpiredIntakeFiles` |
-| Mitarbeiter-Oberfläche bzw. -API über HTTP | Geplant (braucht Anmeldung) | |
+| Mitarbeiter-Oberfläche über HTTP (mit Anmeldung) | Getestet | `src/http/staff.ts` |
+| Telefonnotiz, Zuweisung, Angaben korrigieren in der Oberfläche | Geplant (Service-Funktionen getestet) | |
+| Versand freigegebener Antworten nach Zeitplan | Geplant (Versandlauf `dispatchIntakeReplies` getestet, Worker fehlt) | |
 
 ## Opportunity Intelligence
 
@@ -143,4 +149,4 @@ Tests: 233 grün (138 Unit-Tests, 95 Integrationstests gegen echte PostgreSQL 16
 | Lernen: Zahlen je Leistung als Beobachtung, Vorschläge ab 5 Fällen, wirksam erst nach Bestätigung | Getestet | |
 | Erfolgswahrscheinlichkeiten | Bewusst nicht gebaut | |
 | Dashboard-Daten: Notfälle, Entscheidungen, Top-Chancen mit Begründung, wartet auf Kunden, Freigaben, Vorschläge, fehlerhafte Eingänge, Profil-Lücken; Radar/Briefing zeigen Anfragen | Getestet (Backend) | `getOpportunityDashboard`, `radar.ts` |
-| Dashboard als Web-Oberfläche | Geplant (braucht Anmeldung) | |
+| Dashboard als Web-Oberfläche (`/chancen`, `/heute`) | Getestet | `src/http/staff.ts` |
